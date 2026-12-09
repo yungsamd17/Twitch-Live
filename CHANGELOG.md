@@ -10,14 +10,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Opt-in "Player extras" setting (off by default): channel name in `player.twitch.tv` tab title, copy-channel button on the player (Alt+T, also works on `www.twitch.tv` pages), chat-popout button on the player — see `docs/PLAYER-EXTRAS-SCRIPTS.md`
+- Icons now work offline — Font Awesome is bundled with the extension instead of loading from a CDN
 
 ### Bug Fixes
 
 - Prevent the chat popout button from appearing on regular Twitch channel pages; it remains available on player-only pages.
+- Stay logged in through temporary Twitch errors — only signs out when Twitch rejects the token
+- Popup no longer shows stale streams or a blank screen when a refresh fails, and the badge no longer comes back after logging out
+- Toolbar badge always shows the total number of live channels, even while searching or sorting
+- Hidden Test Mode banner is now visible below the toolbar, with a working Exit button
+- Exiting Test Mode now returns straight to the login screen instead of leaving the old mock list on screen
+- Toggling Test Mode no longer opens a stray GitHub releases tab
+- Badge count is now correct when you follow more than 100 live channels
+- Search and sorting no longer hit the Twitch API on every keystroke, and the search box accepts longer queries
+- Streams with a missing game, title or thumbnail no longer blank the whole list
+- Fixed several small display and sorting issues (player link, category links, uptime sort)
+- Settings modal no longer clips the version label at the bottom of the popup
+- Settings modal now opens below the main toolbar instead of covering it
+- Settings header, dropdown caret and input widths are now aligned
+- Settings options are compact again, as before
+- More space between the last setting and the GitHub/Donate buttons
 
 ### Miscellaneous
 
-- Internal zero-dependency unit tests (`node --test test/*.test.js`, also run in CI)
+- Hidden Test Mode for developers: tap the version label in Settings 5 times to test the popup with mock streams, no Twitch login needed
+- More unit tests for the stream helpers (`node --test test/*.test.js`, also run in CI)
+- Tidied punctuation in popup text (em dashes replaced with hyphens)
+
+
 
 ## [1.3.4] - 2026-09-04
 

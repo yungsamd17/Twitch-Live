@@ -22,3 +22,19 @@ function animateSettingsBackground(element, targetState) {
         element.classList.add('settings-background-anim-out');
     }
 }
+
+// Show a short-lived toast (uses the existing .timed-alert styling).
+// Removes any previous toast first; safe to call before DOM is ready.
+function showToast(message) {
+    try {
+        const existing = document.querySelector('.timed-alert');
+        if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+        const toast = document.createElement("div");
+        toast.classList.add("timed-alert");
+        toast.textContent = message;
+        document.body.appendChild(toast);
+        setTimeout(() => {
+            if (document.body.contains(toast)) document.body.removeChild(toast);
+        }, 2500);
+    } catch (e) { /* never break the popup */ }
+}

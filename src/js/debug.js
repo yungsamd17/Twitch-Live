@@ -159,7 +159,7 @@
         return [
             {
                 channelName: "preview_channel",
-                title: "Debug preview — sample stream one",
+                title: "Debug preview - sample stream one",
                 gameName: "Preview Category",
                 viewerCount: 1234,
                 thumbnail: "https://picsum.photos/seed/twitchlive1/{width}/{height}",
@@ -377,13 +377,29 @@
     };
 
     // Manual trigger: tap the version in the settings modal 5 times.
+    // Hidden Test Mode (settings.js) uses the same 5-tap gesture: when
+    // it just fired, skip the panel (and reset the counter) so one
+    // gesture doesn't open both.
     const armManualTrigger = () => {
         let taps = 0;
         let timer = null;
+        let lastTapAt = 0;
         try {
             document.addEventListener("click", (e) => {
                 try {
+                    if (Date.now() - (window.__twitchLiveTestModeToggleAt || 0) < 1000) {
+                        taps = 0;
+                        return;
+                    }
                     if (e.target && e.target.closest && e.target.closest("#extensionVersion")) {
+                        const now = Date.now();
+                        // A pause between taps means a new gesture: a
+                        // lone single click from a second ago must not
+                        // carry over and fire the panel on the 4th tap
+                        // of a Test Mode gesture (whose 5th tap is the
+                        // one that sets __twitchLiveTestModeToggleAt).
+                        if (now - lastTapAt > 600) taps = 0;
+                        lastTapAt = now;
                         taps += 1;
                         clearTimeout(timer);
                         timer = setTimeout(() => { taps = 0; }, 1500);

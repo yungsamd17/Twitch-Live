@@ -18,7 +18,7 @@
     <div class="navbar">
         <!-- Search -->
         <div class="search-container">
-            <input type="text" id="searchStreams" placeholder="Search..." maxlength="17" autocomplete="off" spellcheck="false" autofocus />
+            <input type="text" id="searchStreams" placeholder="Search..." maxlength="100" autocomplete="off" spellcheck="false" autofocus />
             <button id="refreshButton" class="navbar-link refresh-button" refresh-label="Refresh Streams">
                 <i class="fa-solid fa-rotate-left"></i></button>
             <button id="filterButton" class="navbar-link" filter-label="Sort Streams">
@@ -69,6 +69,11 @@
                 <i class="fa-solid fa-gear"></i></button>
         </div>
     </div>
+    <!-- Test Mode banner (hidden unless Test Mode is on; see src/js/testmode.js) -->
+    <div id="testModeBanner" class="test-mode-banner" style="display: none;">
+        <span>TEST MODE - mock streams</span>
+        <button id="testModeExitBtn" class="test-mode-exit-btn">Exit</button>
+    </div>
     <!-- Streams -->
     <div class="streams" ss-container>
         <div id="content" class="content"></div>
@@ -76,16 +81,20 @@
     <!-- Settings Modal -->
     <div id="settingsModal" class="settings-modal">
         <div id="settingsModalContent" class="settings-modal-content">
-            <div class="settings-modal-body">
-                <!-- Settings header -->
-                <div class="settings-header">
-                    <button class="settings-close-btn">
-                        <i class="fa-solid fa-xmark"></i>
-                    </button>
-                    <div class="text-container">
-                        <span class="settings-header-text">Settings</span>
-                    </div>
+            <!-- Settings header: a direct child of the content, NOT of
+                 .settings-modal-body — the body used to spread its items
+                 with justify-content: space-evenly, which added ~20px of
+                 free space above the header and made the gap above the
+                 title (30px) far larger than below it (11px). -->
+            <div class="settings-header">
+                <div class="text-container">
+                    <span class="settings-header-text">Settings</span>
                 </div>
+                <button class="settings-close-btn">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div class="settings-modal-body">
                 <!-- Settings options -->
                 <div class="option-container">
                     <div class="text-container">
@@ -115,7 +124,7 @@
                 </div>
                 <div class="option-container">
                     <div class="text-container">
-                        <label for="openInPlayerToggle">Open streams in player <a href="https://player.twitch.tv/?channel=rifftrax&parent=twitch" info-label="Click for example stream" target="_blank"><i class="fa-solid fa-circle-info"></i></a></label>
+                        <label for="openInPlayerToggle">Open streams in player <a href="https://player.twitch.tv/?channel=rifftrax&parent=twitch-live" info-label="Click for example stream" target="_blank"><i class="fa-solid fa-circle-info"></i></a></label>
                     </div>
                     <div class="slider-container">
                         <label class="switch">
@@ -174,6 +183,10 @@
                         <input type="text" id="colorInput" class="settings-input" placeholder="#RRGGBB" minlength="7" maxlength="7" autocomplete="off" spellcheck="false" />
                     </div>
                 </div>
+                <!-- Empty spacer, one option row high (40px), between
+                     the last option and the footer buttons — room to
+                     expand with future options. -->
+                <div class="settings-spacer" aria-hidden="true"></div>
                 <!-- Settings footer links/logout btn -->
                 <div class="settings-footer">
                     <div class="footer-container">
@@ -206,6 +219,7 @@
     <script src="src/js/debug.js"></script>
     <!-- DEBUG-END -->
     <script src="src/js/util.js"></script>
+    <script src="src/js/testmode.js"></script>
     <script src="src/js/ui.js"></script>
     <script src="src/js/main.js"></script>
     <script src="src/js/settings.js"></script>

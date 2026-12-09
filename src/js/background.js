@@ -134,8 +134,9 @@ const getLiveChannelsCount = async () => {
 };
 
 // Function to update the badge text and color. In Test Mode the badge
-// shows the mock count (number of streams currently shown), read from
-// testBadgeCount, which the popup updates on every render.
+// always shows the TOTAL live mock count, read from testBadgeCount
+// (set by enableTestMode() / the popup render path with the total,
+// never with a filtered count).
 const updateBadge = async () => {
     let liveChannelsCount;
     if (await isTestMode()) {
