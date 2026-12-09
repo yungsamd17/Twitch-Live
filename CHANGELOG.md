@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search and sorting no longer hit the Twitch API on every keystroke, and the search box accepts longer queries
 - Streams with a missing game, title or thumbnail no longer blank the whole list
 - Fixed several small display and sorting issues (player link, category links, uptime sort)
+- Broken or missing stream thumbnails now show the extension icon centred in the same preview box
+- The last stream in the list is now fully visible when you scroll to the bottom
 - Settings modal no longer clips the version label at the bottom of the popup
 - Settings modal now opens below the main toolbar instead of covering it
 - Settings header, dropdown caret and input widths are now aligned

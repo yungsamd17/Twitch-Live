@@ -264,12 +264,18 @@ const renderStreamList = (streams, simpleViewEnabled, showRaidButton) => {
 
                 const thumbnail = document.createElement("img");
                 const thumbUrl = stream.thumbnail || "";
+                // Fallback placeholder: use the .thumbnail-fallback CSS
+                // class, not inline styles. Inline padding with the
+                // default content-box box-sizing inflated the 80x45 img
+                // to 92x57, overflowing the thumbnail container and
+                // misaligning the uptime overlay. The class keeps the
+                // total size at exactly 80x45 with the icon centered.
+                // Applies to both paths: onerror (broken URL) and the
+                // null/empty thumbnail path below, which both call this.
                 const applyIconFallback = () => {
                     thumbnail.onerror = null;
                     thumbnail.src = "src/icons/icon-128.png";
-                    thumbnail.style.objectFit = "contain";
-                    thumbnail.style.padding = "6px";
-                    thumbnail.style.backgroundColor = "#242429";
+                    thumbnail.classList.add("thumbnail-fallback");
                 };
                 if (thumbUrl) {
                     thumbnail.src = thumbUrl
