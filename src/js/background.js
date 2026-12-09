@@ -21,6 +21,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             } else if (request.message === "refresh-twitch-streams") {
                 console.log("Refreshing Twitch streams...");
                 await getLiveTwitchStreams();
+            } else if (request.message === "test-mode-changed") {
+                // Test Mode toggled in the popup: when on, stop real API
+                // work and show the mock count; when off, resume the
+                // normal refresh so the real badge comes back.
+                if (await isTestMode()) {
+                    await updateBadge();
+                } else {
+                    await validateTwitchToken();
+                    await getLiveTwitchStreams();
+                    await updateBadge();
+                }
             }
         } finally {
             // Always reply: without this, senders awaiting this message hang
@@ -72,8 +83,25 @@ chrome.storage.onChanged.addListener((changes) => {
     }
 });
 
+// Whether hidden Test Mode is on. While on, the background worker must
+// not touch the Twitch API or the real badge count.
+const isTestMode = async () => {
+    try {
+        const res = await chrome.storage.local.get({ testMode: false });
+        return !!res.testMode;
+    } catch (e) {
+        return false;
+    }
+};
+
 // Set up message listeners and refresh data on browser startup and extension reload (dev/unpacked)
 const launch = async () => {
+    // In Test Mode, never validate the token or fetch real streams —
+    // just keep the mock badge count visible.
+    if (await isTestMode()) {
+        try { await updateBadge(); } catch (e) { console.error("[launch] updateBadge failed:", e); }
+        return;
+    }
     // NOTE: it is necessary to await these, otherwise the functions would run in parallel, before the streams are fetched.
     // Each step is guarded so one failure can't silently abort the rest (errors stay visible on chrome://extensions).
     try {
@@ -105,9 +133,17 @@ const getLiveChannelsCount = async () => {
     return result.liveChannelsCount;
 };
 
-// Function to update the badge text and color
+// Function to update the badge text and color. In Test Mode the badge
+// shows the mock count (number of streams currently shown), read from
+// testBadgeCount, which the popup updates on every render.
 const updateBadge = async () => {
-    const liveChannelsCount = await getLiveChannelsCount();
+    let liveChannelsCount;
+    if (await isTestMode()) {
+        const res = await chrome.storage.local.get({ testBadgeCount: 0 });
+        liveChannelsCount = res.testBadgeCount || 0;
+    } else {
+        liveChannelsCount = await getLiveChannelsCount();
+    }
     const badgeText = liveChannelsCount > 0 ? liveChannelsCount.toString() : "";
     const result = await chrome.storage.local.get({ customBadgeColor: "#666666" });
     const badgeColor = result.customBadgeColor || "#666666";
@@ -119,13 +155,16 @@ const updateBadge = async () => {
 const TWITCH_APP_TOKEN = "veho7ytn25l8a9dpgfkk79sqgey43j";
 const redirectURL = chrome.identity.getRedirectURL();
 
-// Function to handle Twitch unauthorized state
-const handleTwitchUnauthorized = () => {
-    chrome.storage.local.set({
+// Function to handle Twitch unauthorized state. Also clears the stored
+// live count, otherwise the next service-worker wake reads the stale
+// count from storage and resurrects the badge after logout.
+const handleTwitchUnauthorized = async () => {
+    await chrome.storage.local.set({
         twitchAccessToken: null,
         twitchIsValidated: false,
         twitchUserId: null,
         twitchStreams: null,
+        liveChannelsCount: 0,
     });
 };
 
@@ -139,7 +178,10 @@ const storeTwitchToken = async (url) => {
         const hash = new URL(url).hash.slice(1);
         const token = new URLSearchParams(hash).get("access_token");
         if (token) {
-            chrome.storage.local.set({ twitchAccessToken: token });
+            // Await the write: validateTwitchToken() reads the token back
+            // from storage, and an unawaited set could make it read the
+            // old / absent value.
+            await chrome.storage.local.set({ twitchAccessToken: token });
             await validateTwitchToken();
             return true;
         }
@@ -150,7 +192,9 @@ const storeTwitchToken = async (url) => {
     return false;
 };
 
-// Function to initiate Twitch authentication
+// Function to initiate Twitch authentication. Returns whether a token
+// was actually stored — false when the user cancels or extraction fails
+// (previously it returned true even then).
 const getTwitchAuth = async () => {
     const authPage =
         `https://id.twitch.tv/oauth2/authorize` +
@@ -161,8 +205,8 @@ const getTwitchAuth = async () => {
 
     try {
         const result = await chrome.identity.launchWebAuthFlow({ interactive: true, url: authPage });
-        await storeTwitchToken(result);
-        return true;
+        if (!result) return false;
+        return await storeTwitchToken(result);
     } catch (error) {
         console.error(error);
     }
@@ -172,6 +216,7 @@ const getTwitchAuth = async () => {
 
 // Function to validate the Twitch access token
 const validateTwitchToken = async () => {
+    if (await isTestMode()) return;
     const res = await chrome.storage.local.get("twitchAccessToken");
 
     const accessToken = res.twitchAccessToken;
@@ -187,7 +232,7 @@ const validateTwitchToken = async () => {
         response = await response.json();
 
         if (response.expires_in === 0) {
-            handleTwitchUnauthorized();
+            await handleTwitchUnauthorized();
             throw new Error("Token expiry was 0.");
         } else {
             await chrome.storage.local.set({
@@ -198,14 +243,18 @@ const validateTwitchToken = async () => {
     } catch (error) {
         const msg = String(error && error.message || '');
         if (msg.includes('401') || msg.includes('403') || msg.includes('Token expiry')) {
-            handleTwitchUnauthorized();
+            await handleTwitchUnauthorized();
         }
         console.error(error);
     }
 };
 
-// Function to get live Twitch streams
+// Function to get live Twitch streams. Follows the pagination cursor so
+// more than 100 live follows are not silently truncated (Helix returns
+// at most 100 per page). Returns true on success, false on failure.
 const getLiveTwitchStreams = async () => {
+    if (await isTestMode()) return false;
+
     const storageItems = [
         "twitchIsValidated",
         "twitchAccessToken",
@@ -213,48 +262,60 @@ const getLiveTwitchStreams = async () => {
     ];
 
     const res = await chrome.storage.local.get(storageItems);
-    if (!res.twitchIsValidated) return;
+    if (!res.twitchIsValidated) return false;
 
-    const followUrl = "https://api.twitch.tv/helix/streams/followed" + `?first=100&user_id=${res.twitchUserId}`;
     try {
-        let response = await fetch(followUrl, {
-            headers: {
-                Authorization: `Bearer ${res.twitchAccessToken}`,
-                "Client-ID": TWITCH_APP_TOKEN,
-            },
-        });
+        let allStreams = [];
+        let cursor = null;
+        // Cap pages so a runaway cursor can never loop forever.
+        for (let page = 0; page < 5; page++) {
+            const followUrl = "https://api.twitch.tv/helix/streams/followed"
+                + `?first=100&user_id=${res.twitchUserId}`
+                + (cursor ? `&after=${encodeURIComponent(cursor)}` : "");
+            const response = await fetch(followUrl, {
+                headers: {
+                    Authorization: `Bearer ${res.twitchAccessToken}`,
+                    "Client-ID": TWITCH_APP_TOKEN,
+                },
+            });
 
-        if (response.status !== 200) {
-            throw new Error("Response status: " + response.status);
+            if (response.status !== 200) {
+                throw new Error("Response status: " + response.status);
+            }
+
+            const body = await response.json();
+            allStreams.push(...(body.data || []));
+            cursor = body.pagination && body.pagination.cursor ? body.pagination.cursor : null;
+            if (!cursor) break;
         }
 
-        response = await response.json();
-
         await chrome.storage.local.set({
-            twitchStreams: response.data.map((stream) => ({
-                gameName: stream["game_name"],
-                thumbnail: stream["thumbnail_url"],
-                title: stream["title"],
-                channelName: stream["user_name"],
-                viewerCount: stream["viewer_count"],
-                liveTime: getTimePassed(stream["started_at"]),
-                startedAt: stream["started_at"],
-                startedAtDisplay: getStartedAtTime(stream["started_at"]),
-                startedAtISO: stream["started_at"],
-            })),
+            twitchStreams: allStreams.map((stream) => normalizeStream(stream)),
         });
 
-        chrome.storage.local.set({ liveChannelsCount: response.data.length }); // Store live channels count
-        updateBadge(); // Update badge
+        await chrome.storage.local.set({ liveChannelsCount: allStreams.length }); // Store live channels count
+        await updateBadge(); // Update badge
+        return true;
     } catch (error) {
-        handleTwitchUnauthorized();
+        // Only auth failures (401/403) clear the login. Transient errors
+        // (network failure, 429, 500, bad JSON) keep the token and the
+        // cached streams so the user is not randomly logged out.
+        const msg = String(error && error.message || '');
+        if (msg.includes('401') || msg.includes('403')) {
+            await handleTwitchUnauthorized();
+        }
         console.error(error);
+        return false;
     }
-    return true;
 };
 
 // Function to handle the periodic update of streams
 const updateStreamsPeriodically = async () => {
+    if (await isTestMode()) {
+        // No API calls while testing — just keep the mock badge count.
+        await updateBadge();
+        return;
+    }
     await getLiveTwitchStreams();
     await updateBadge();
 };
