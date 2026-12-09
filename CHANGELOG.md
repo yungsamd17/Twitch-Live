@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Miscellaneous
 
 - Hidden Test Mode for developers: tap the version label in Settings 5 times to test the popup with mock streams, no Twitch login needed
+- CI now asserts the hidden Test Mode file survives the store build (debug stripping), so a strip-debug regression can't silently drop it
 - More unit tests for the stream helpers (`node --test test/*.test.js`, also run in CI)
 - Tidied punctuation in popup text (em dashes replaced with hyphens)
 
