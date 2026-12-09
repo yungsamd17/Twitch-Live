@@ -47,7 +47,7 @@ jobs:
       - name: Check required extension files exist
         run: |
           set -e
-          for f in manifest.json popup.html src/js/background.js src/js/main.js src/js/settings.js src/js/util.js src/js/debug.js src/css/main.css src/css/debug.css src/icons/icon-16.png src/icons/icon-48.png src/icons/icon-128.png lib/fontawesome/css/all.min.css; do
+          for f in manifest.json popup.html src/js/background.js src/js/main.js src/js/settings.js src/js/util.js src/js/debug.js src/js/testmode.js src/css/main.css src/css/debug.css src/icons/icon-16.png src/icons/icon-48.png src/icons/icon-128.png lib/fontawesome/css/all.min.css; do
             if [ ! -f "$f" ]; then
               echo "::error::Missing required file: $f"
               exit 1
@@ -67,7 +67,12 @@ jobs:
           for js in $(cd /tmp/store-build-check && find src lib -name "*.js"); do
             node --check "/tmp/store-build-check/$js"
           done
-          echo "store build clean — no debug code, all scripts parse"
+          # Test Mode must survive debug stripping — it is shipped in store builds
+          if [ ! -f /tmp/store-build-check/src/js/testmode.js ]; then
+            echo "::error::Test Mode file missing from staged store build: src/js/testmode.js"
+            exit 1
+          fi
+          echo "store build clean — no debug code, all scripts parse, Test Mode present"
 
       - name: Verify store listing updater
         run: |

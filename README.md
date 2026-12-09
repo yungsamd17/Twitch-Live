@@ -47,7 +47,7 @@ See the [local install and testing guide](docs/INSTALL_FROM_STORAGE.md) to run t
 ## Privacy
 
 - Sign-in uses Twitch OAuth with read-only access to your follows (`user:read:follows`). Nothing is ever posted to or changed on your account.
-- Your access token and cached stream list are stored only in the extension's local browser storage. There is no analytics, tracking, or external server — the extension talks directly to the Twitch API.
+- Your access token and cached stream list are stored only in the extension's local browser storage. There is no analytics, tracking, or external server — the extension talks directly to the Twitch API. In Test Mode only (hidden developer mode, off by default), mock stream thumbnails are fetched from `picsum.photos`.
 - Logging out clears the token and cached data from local storage.
 - Optional Player extras run entirely on-device: content scripts only read the Twitch page to place buttons and titles, and copied text goes straight to your clipboard. Nothing is sent anywhere.
 
@@ -57,7 +57,7 @@ See the [local install and testing guide](docs/INSTALL_FROM_STORAGE.md) to run t
 - `storage` — remember your settings, cached streams, and login token locally.
 - `identity` — sign you in with Twitch via OAuth.
 - `clipboardWrite` + content scripts on Twitch player pages — power the optional Player extras (tab title, copy-channel and chat-popout buttons). Only active when you enable the setting.
-- Host access to `api.twitch.tv` and `id.twitch.tv` — fetch live streams and validate your login. Nothing else.
+- Host access to `api.twitch.tv` and `id.twitch.tv` — fetch live streams and validate your login. Nothing else, except in Test Mode, where mock stream thumbnails are fetched from `picsum.photos`.
 
 ## Contributing
 Contributions are welcome, whether it's a new feature, bug fix, or documentation improvement. Fork the repo, create a focused branch, and open a pull request against `main`. Small, single-concern PRs with a short description and testing notes get merged fastest, and CI must pass before merging. Thank you for helping make this project better!
