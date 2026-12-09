@@ -186,10 +186,22 @@ body {
     flex-direction: column;
     width: 420px;
     display: flex;
+    /* Bottom padding so the last row can scroll fully into view with
+       breathing room instead of sitting flush on the popup's bottom
+       edge (its 1px bottom border was the very last pixel of the
+       600px popup, which read as "cut off"). Applies in normal and
+       Test Mode (banner on) and in Simple view — same element. */
+    padding-bottom: 12px;
 }
 
 /*  STREAM "CARD" CLASSES */
 .stream-container {
+    /* border-box is essential: with the default content-box the 1px
+       top + 1px bottom borders made each row 67px tall instead of the
+       intended 65px (61.2px instead of 59.2px in Simple view), and
+       width: 100% + 10px left padding overflowed the 420px .content
+       by 10px. Rows are now exactly 65px (59.2px Simple view). */
+    box-sizing: border-box;
     width: 100%;
     height: 65px;
     cursor: pointer;
@@ -220,6 +232,22 @@ body {
     width: 80px;
     height: 45px;
     background-color: #242429;
+}
+
+/* Fallback placeholder (broken / null thumbnail): the icon is 128x128,
+   so it must be contained inside exactly the same 80x45 box as a normal
+   preview. box-sizing: border-box is essential here — with the default
+   content-box, the 6px padding inflated the img to 92x57, overflowing
+   the container to the right/bottom and misaligning the uptime overlay. */
+.stream-thumbnail img.thumbnail-fallback {
+    box-sizing: border-box;
+    width: 80px;
+    height: 45px;
+    object-fit: contain;
+    object-position: center;
+    padding: 6px;
+    background-color: #242429;
+    border-radius: 4px;
 }
 
 .stream-container:hover .stream-thumbnail img {
