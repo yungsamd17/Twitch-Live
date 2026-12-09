@@ -9,7 +9,7 @@ Sam's Twitch Live — Chrome MV3 extension that surfaces your Twitch followed ch
 - Language/stack: vanilla JavaScript + HTML + CSS, Manifest V3 (no build system, no bundler, no package.json)
 - Extension entry: `manifest.json:1` (version `1.3.4`), `popup.html:1`, `src/js/background.js:1` (service worker), `src/js/main.js:1` (popup UI), `src/js/settings.js:1`, `src/js/util.js:1` (pure helpers), `src/js/testmode.js:1` (hidden Test Mode), `src/js/ui.js:1` (shared animations/toast), `src/js/debug.js:1` (debug-build-only diagnostics, stripped from store builds)
 - Chrome APIs: `alarms`, `storage`, `identity` (`manifest.json:14`) + `chrome.action` badge, `chrome.windows`/`chrome.tabs`
-- Twitch: Helix `https://api.twitch.tv/helix/streams/followed` via OAuth implicit flow (`src/js/background.js:120`) with `chrome.identity.launchWebAuthFlow`
+- Twitch: Helix `https://api.twitch.tv/helix/streams/followed` via OAuth implicit flow (`src/js/background.js:156`) with `chrome.identity.launchWebAuthFlow`
 - Author/maintainer: yungsamd17 (https://github.com/yungsamd17)
 - Store: https://chromewebstore.google.com/detail/sams-twitch-live/fnaolpkjdickppbebcafdajjndmkgbei
 - Pages site: https://yungsamd17.github.io/Twitch-Live/ (built from `website/` on `main`, deployed via `.github/workflows/pages.yml`)
@@ -48,7 +48,7 @@ src/js/testmode.js         # hidden Test Mode: mock-stream generation + enable/d
 src/js/ui.js               # shared UI animations + showToast()
 src/js/debug.js            # debug-build-only diagnostics panel + previews; stripped from store builds by build/strip-debug.py
 src/css/                   # main.css (+ imports settings.css/tooltips.css/auth.css), settings.css, tooltips.css, auth.css, animations.css, debug.css (debug-only)
-src/icons/                 # 16/48/128 + favicon.ico (referenced manifest.json:9)
+src/icons/                 # 16/48/128 + favicon.ico (referenced manifest.json:8)
 lib/scrollbar/             # vendored simple-scrollbar (lib/README.md) — popup.html loads simple-scrollbar.min.js (the minified build); simple-scrollbar.js (unminified) is unused, keep as-is
 lib/fontawesome/           # vendored Font Awesome 6.4.2 (css/all.min.css + webfonts/*.woff2) — bundled locally so icons work offline and no CDN request is made; keep as-is
 test/                      # node --test test/*.test.js — zero-dependency unit tests for the pure helpers + Test Mode state machine; run in CI
@@ -59,9 +59,9 @@ CHANGELOG.md               # keep a changelog — ## [x.y.z] - YYYY-MM-DD sectio
 
 Key patterns:
 
-- All runtime state lives in `chrome.storage.local`: `twitchAccessToken`, `twitchIsValidated`, `twitchUserId`, `twitchStreams`, `liveChannelsCount`, `backgroundUpdateRateMin`, `customBadgeColor`, `simpleViewToggle`, `openInPlayerToggle`, `openInNewWindowToggle`, `showRaidButtonToggle`, plus Test Mode keys `testMode`, `testStreams`, `testBadgeCount` (see "Test Mode" below). Background and popup both read/write; `storage.onChanged` drives alarm recreation (`src/js/background.js:78`) and toggle sync (`src/js/settings.js:88`).
-- Auth is OAuth implicit `response_type=token` via `chrome.identity.launchWebAuthFlow` (`src/js/background.js:152`). Token is stored raw in `twitchAccessToken`; validation hits `https://id.twitch.tv/oauth2/validate` hourly. Unauthorized clears all twitch keys (`handleTwitchUnauthorized()`).
-- Background refresh: `chrome.alarms` with period `backgroundUpdateRateMin` (default 5, `src/js/background.js:72`). Popup also polls every 30s while open (`src/js/main.js:377`). Don't entangle the two.
+- All runtime state lives in `chrome.storage.local`: `twitchAccessToken`, `twitchIsValidated`, `twitchUserId`, `twitchStreams`, `liveChannelsCount`, `backgroundUpdateRateMin`, `customBadgeColor`, `simpleViewToggle`, `openInPlayerToggle`, `openInNewWindowToggle`, `showRaidButtonToggle`, plus Test Mode keys `testMode`, `testStreams`, `testBadgeCount` (see "Test Mode" below). Background and popup both read/write; `storage.onChanged` drives alarm recreation (`src/js/background.js:78`) and toggle sync (`src/js/settings.js:147`).
+- Auth is OAuth implicit `response_type=token` via `chrome.identity.launchWebAuthFlow` (`src/js/background.js:208`). Token is stored raw in `twitchAccessToken`; validation hits `https://id.twitch.tv/oauth2/validate` hourly. Unauthorized clears all twitch keys (`handleTwitchUnauthorized()`).
+- Background refresh: `chrome.alarms` with period `backgroundUpdateRateMin` (default 5, `src/js/background.js:70`). Popup also polls every 30s while open (`src/js/main.js:526`). Don't entangle the two.
 - Filtering/sorting in `src/js/main.js` is client-side over cached `twitchStreams`, via pure `sortStreams()`/`filterStreams()` in `src/js/util.js`. Sort keys map to button IDs (`viewersHighToLowButton` default): Broadcaster, Category, Viewers High→Low/Low→High, Recently Started, Longest Running. Search matches `channelName|title|gameName` lowercased. Search/sort/toggles re-render from cache only (`renderCachedContent()`); only popup open, the Refresh button, the 30s poll and the background alarm hit the API (`loadTwitchContent()` refresh path).
 - Auth failures clear the login only on 401/403. Transient fetch errors (network, 429, 500) keep the token and cached streams (`src/js/background.js` `getLiveTwitchStreams()` catch). `handleTwitchUnauthorized()` also clears `liveChannelsCount` so the badge can't resurrect after logout.
 
@@ -71,8 +71,8 @@ Key patterns:
 - While on: the popup renders 12–18 generated mock streams (`generateMockStreams()` in `src/js/testmode.js`) through the same render/search/sort/context-menu code as real streams. No Helix calls, no token validation, no clearing of the real token or real cached streams — mocks live in `testStreams`, separate from `twitchStreams`. The toolbar badge always shows the TOTAL live count (the full mock list, set by `enableTestMode()` / `renderStreamList()` with `streams.length`); search, sort, empty and no-results renders never change it, matching real mode where the badge is the background worker's `liveChannelsCount`. The real badge/count is restored on exit. The background worker skips API refreshes while Test Mode is on. Refresh button regenerates a fresh mock set while in Test Mode; logout exits Test Mode.
 - Do NOT put Test Mode code inside `DEBUG-START`/`DEBUG-END` blocks or in `debug.js` — it must survive `build/strip-debug.py`. CI verifies the staged store build still contains it.
 - The debug build's diagnostics panel uses the same 5-tap gesture on the same element; `settings.js` sets `window.__twitchLiveTestModeToggleAt` synchronously on toggle and `debug.js` skips opening the panel when that flag is fresh, so one gesture doesn't open both. Do not advertise the trigger in the popup UI beyond the active-mode banner.
-- `openStream()` (`src/js/main.js:39`) branches on `openInPlayerToggle` + `openInNewWindowToggle` — `https://player.twitch.tv/?channel=…&parent=twitch-live` vs `https://www.twitch.tv/…`, window `type: 'popup'` vs tab.
-- `TWITCH_APP_TOKEN` (`src/js/background.js:120`) is a public OAuth Client ID (not a secret) — the Twitch app's redirect allowlist is `https://<extension-id>.chromiumapp.org/` per `docs/INSTALL_FROM_STORAGE.md:22`. Local installs must register their own extension ID + Client ID.
+- `openStream()` (`src/js/main.js:65`) branches on `openInPlayerToggle` + `openInNewWindowToggle` — `https://player.twitch.tv/?channel=…&parent=twitch-live` vs `https://www.twitch.tv/…`, window `type: 'popup'` vs tab.
+- `TWITCH_APP_TOKEN` (`src/js/background.js:156`) is a public OAuth Client ID (not a secret) — the Twitch app's redirect allowlist is `https://<extension-id>.chromiumapp.org/` per `docs/INSTALL_FROM_STORAGE.md:22`. Local installs must register their own extension ID + Client ID.
 
 ## Commit Messages
 
@@ -158,6 +158,6 @@ Delete the test tag/release if you trigger a dry-run: `git push --delete origin 
 - Category URLs slugify via `slugifyCategory()` (`src/js/util.js`) — best-effort: strip diacritics, lowercase, spaces to dashes, drop other punctuation. Twitch slugs don't follow one documented rule, so unusual names may still not match.
 - Font Awesome is vendored locally in `lib/fontawesome/` (6.4.2 css + woff2) — do not reintroduce the CDN link in `popup.html`.
 - `src/css/main.css:1-3` imports are order-sensitive (`settings` → `tooltips` → `auth`).
-- The `updateStreamsAlarm` is recreated on `backgroundUpdateRateMin` changes (`src/js/background.js:51`); don't add a second alarm with the same name.
+- The `updateStreamsAlarm` is recreated on `backgroundUpdateRateMin` changes (`src/js/background.js:67`); don't add a second alarm with the same name.
 - Debug-only code ships exclusively in Debug Build zips (`debug.yml` skips stripping). Mark it with `<!-- DEBUG-START -->/<!-- DEBUG-END -->` (HTML), `// DEBUG-START`/`// DEBUG-END` full-line markers (JS blocks), or a `dbg(` line prefix (JS call sites); `src/js/debug.js` + `src/css/debug.css` are debug-only files. `build/strip-debug.py` enforces all of this for store builds and fails on unbalanced markers or leftovers — `ci.yml` runs the same check, so keep markers well-formed.
 - `store/listing.txt` is the copy-paste source for the CWS description; its What's-new block (WHATS-NEW markers) is rewritten by `release.yml` on every release — never hand-edit that block, and keep `store/README.md` asset inventory honest. The file must stay markdown-free (CWS renders plain text); `build/update-store-listing.py` converts notes automatically.
