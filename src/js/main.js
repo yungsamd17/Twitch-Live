@@ -3,6 +3,8 @@ const filterInput = document.getElementById("searchStreams");
 const refreshButton = document.getElementById("refreshButton");
 let autoRefreshId = null;
 let searchDebounce = null;
+// True while hidden Test Mode is active (see src/js/testmode.js).
+let testModeActive = false;
 
 // DEBUG-START
 // Diagnostics hook (no-op when src/js/debug.js is absent). Never throws.
@@ -19,6 +21,11 @@ const authScreenPresent = () => {
 };
 
 const authScreen = () => {
+    // Clear first: exiting Test Mode (or a logout) leaves the previous
+    // stream list in #content, and appending the auth screen below it
+    // would leave the old list on screen with the login button hidden
+    // far below it. On first load the content is empty, so this is a no-op.
+    contentSection.replaceChildren();
     const authHeader = document.createElement("span");
     authHeader.setAttribute("class", "auth-header");
     authHeader.innerHTML = "Sam's Twitch ";
@@ -42,9 +49,14 @@ const authScreen = () => {
     contentSection.appendChild(authButton);
 };
 
-const formatViewerCount = (count) => {
-    // Format viewer count with space-separated thousands
-    return count.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+// Show/hide the "TEST MODE - Exit" banner above the stream list.
+const updateTestModeBanner = () => {
+    const banner = document.getElementById("testModeBanner");
+    if (banner) banner.style.display = testModeActive ? "flex" : "none";
+    // Shift the stream list down while the banner is shown (see
+    // .test-mode-banner in main.css) so the banner is actually visible
+    // below the fixed navbar instead of hidden underneath it.
+    document.body.classList.toggle("test-mode-active", testModeActive);
 };
 
 const formatCategorySlug = (name) => encodeURIComponent(name.toLowerCase().replace(/\s/g, '-'));
@@ -85,7 +97,7 @@ const renderEmptyState = () => {
     const empty = document.createElement("div");
     empty.setAttribute("class", "no-search-results");
     const emptyText = document.createElement("p");
-    emptyText.textContent = "No live channels — follow more on Twitch.";
+    emptyText.textContent = "No live channels - follow more on Twitch.";
     empty.appendChild(emptyText);
     const browseLink = document.createElement("a");
     browseLink.setAttribute("class", "search-on-twitch-link");
@@ -94,11 +106,68 @@ const renderEmptyState = () => {
     browseLink.innerHTML = `Browse Following&nbsp;<i class="fa-solid fa-arrow-up-right-from-square search-on-twitch-link-icon"></i>`;
     empty.appendChild(browseLink);
     contentSection.replaceChildren(empty);
-    document.getElementById("logoutBtn").style.display = "block";
+    // Do NOT touch the badge here: in Test Mode it always shows the
+    // total live count, and this state is only reached when that total
+    // is 0 (already set by enableTestMode()). In real mode the badge
+    // is owned by the background worker, not the popup.
+    document.getElementById("logoutBtn").style.display = testModeActive ? "none" : "block";
     dbg("render: empty state (nobody live)");
 };
 
-const loadTwitchContent = async () => {
+// Shown when the popup is logged in but has no cached streams to render
+// (e.g. the refresh failed). Previously this fell through silently and
+// left the popup blank.
+const renderLoadError = () => {
+    const error = document.createElement("div");
+    error.setAttribute("class", "no-search-results");
+    const errorText = document.createElement("p");
+    errorText.textContent = "Couldn't load live streams. Check your connection and try Refresh.";
+    error.appendChild(errorText);
+    contentSection.replaceChildren(error);
+    document.getElementById("logoutBtn").style.display = "block";
+    dbg("render: load error (validated, but no cached streams)");
+};
+
+// Load + render. `refresh: true` (default) hits the Twitch API first and
+// then re-reads storage, so the popup renders fresh data instead of the
+// pre-refresh snapshot (Issue #8). `refresh: false` renders from cache
+// only — used by search, sort and toggles so they never hit the API.
+const loadTwitchContent = async (options = {}) => {
+    const { refresh = true } = options;
+
+    // Hidden Test Mode: bypass Twitch auth and the API entirely and
+    // render the stored mock streams. Real token / cached streams are
+    // never read or cleared here.
+    const testRes = await chrome.storage.local.get({ testMode: false, testStreams: null, showRaidButtonToggle: false });
+    if (testRes.testMode) {
+        testModeActive = true;
+        updateTestModeBanner();
+        const simpleViewToggle = document.getElementById("simpleViewToggle");
+        const simpleViewEnabled = simpleViewToggle ? simpleViewToggle.checked : false;
+        const streams = Array.isArray(testRes.testStreams) ? testRes.testStreams : [];
+        if (streams.length === 0) {
+            renderEmptyState();
+            return;
+        }
+        renderStreamList(streams, simpleViewEnabled, testRes.showRaidButtonToggle);
+        document.getElementById("logoutBtn").style.display = "none";
+        return;
+    }
+    testModeActive = false;
+    updateTestModeBanner();
+
+    // Always refresh Twitch streams when the popup is opened.
+    // Failures must not blank the popup: log and fall through to cached storage.
+    if (refresh) {
+        try {
+            await refreshTwitchStreams();
+        } catch (err) {
+            dbg(`refreshTwitchStreams failed, continuing with cached storage: ${(err && err.message) || String(err)}`);
+        }
+    }
+
+    // Re-read storage AFTER the refresh above, so we render what the API
+    // just returned — not the snapshot from before it.
     const storageItems = ["twitchIsValidated", "twitchAccessToken", "twitchStreams", "showRaidButtonToggle"];
     const res = await chrome.storage.local.get(storageItems);
     dbg(`storage: validated=${!!res.twitchIsValidated} token=${res.twitchAccessToken ? "set" : "unset"} streams=${Array.isArray(res.twitchStreams) ? `array[${res.twitchStreams.length}]` : typeof res.twitchStreams}`);
@@ -106,14 +175,6 @@ const loadTwitchContent = async () => {
     // Check if Simple view is enabled
     const simpleViewToggle = document.getElementById("simpleViewToggle");
     const simpleViewEnabled = simpleViewToggle ? simpleViewToggle.checked : false;
-
-    // Always refresh Twitch streams when the popup is opened.
-    // Failures must not blank the popup: log and fall through to cached storage.
-    try {
-        await refreshTwitchStreams();
-    } catch (err) {
-        dbg(`refreshTwitchStreams failed, continuing with cached storage: ${(err && err.message) || String(err)}`);
-    }
 
     if (authScreenPresent()) {
         return; // Skip refreshing streams when authScreen is present
@@ -133,8 +194,14 @@ const loadTwitchContent = async () => {
         dbg("render: auth screen");
         authScreen();
     } else {
-        dbg("render: skipped (streams present but empty branch not taken?)");
+        renderLoadError();
     }
+};
+
+// Render from the cached streams only — no API call. Used by search,
+// sort and settings toggles.
+const renderCachedContent = async () => {
+    await loadTwitchContent({ refresh: false });
 };
 
 const renderNoResults = (searchTerm) => {
@@ -154,58 +221,29 @@ const renderNoResults = (searchTerm) => {
     noResultsMessage.appendChild(searchOnTwitch)
 
     contentSection.replaceChildren(noResultsMessage);
+    // Do NOT touch the badge here: in Test Mode it always shows the
+    // total live count, even when a search matches 0 streams.
 };
 
 const renderStreamList = (streams, simpleViewEnabled, showRaidButton) => {
-        let filteredStreams = [...streams];
-
-        // Filter/Sort options
-        const selectedFilter = getSelectedFilterOption();
-        switch (selectedFilter) {
-            case "Broadcaster":
-                filteredStreams.sort((a, b) => (a.channelName > b.channelName ? 1 : -1));
-                break;
-            case "Category":
-                filteredStreams.sort((a, b) => (a.gameName > b.gameName ? 1 : -1));
-                break;
-            case "Uptime":
-                filteredStreams.sort((a, b) => {
-                    const aUptime = new Date(a.startedAtISO || a.startedAt).getTime() || 0;
-                    const bUptime = new Date(b.startedAtISO || b.startedAt).getTime() || 0;
-                    return aUptime - bUptime;
-                });
-                break;
-            case "Viewers (High to Low)":
-                filteredStreams.sort((a, b) => b.viewerCount - a.viewerCount);
-                break;
-            case "Viewers (Low to High)":
-                filteredStreams.sort((a, b) => a.viewerCount - b.viewerCount);
-                break;
-            case "Recently Started":
-                filteredStreams.sort((a, b) => {
-                    const aStarted = new Date(a.startedAtISO || a.startedAt).getTime() || 0;
-                    const bStarted = new Date(b.startedAtISO || b.startedAt).getTime() || 0;
-                    return bStarted - aStarted;
-                });
-                break;
-            case "Longest Running":
-                filteredStreams.sort((a, b) => {
-                    const aStarted = new Date(a.startedAtISO || a.startedAt).getTime() || 0;
-                    const bStarted = new Date(b.startedAtISO || b.startedAt).getTime() || 0;
-                    return aStarted - bStarted;
-                });
-                break;
-            default:
-                break;
-        }
-
+        // Sort + filter are pure helpers (src/js/util.js) over the given
+        // list — no API call happens here.
+        const sortedStreams = sortStreams(streams, getSelectedFilterOption());
         const query = filterInput.value.toLowerCase();
-        filteredStreams = filteredStreams.filter(
-            (stream) =>
-            stream.channelName.toLowerCase().includes(query) ||
-            stream.title.toLowerCase().includes(query) ||
-            stream.gameName.toLowerCase().includes(query)
-        );
+        const filteredStreams = filterStreams(sortedStreams, query);
+
+        // In Test Mode the badge always shows the TOTAL live count
+        // (`streams.length`, before sort/filter), never the filtered
+        // count — search/sort must not change it, matching real mode
+        // where the badge is the background worker's liveChannelsCount.
+        // REGRESSION GUARD: do not pass filteredStreams.length here —
+        // that exact mistake was fixed in fe161da and is covered by
+        // the render-path test in test/render-badge.test.js ("renderStreamList
+        // badge stays total when filtered"), which fails if this
+        // argument ever becomes the filtered count.
+        if (testModeActive && typeof updateTestModeBadge === "function") {
+            updateTestModeBadge(streams.length);
+        }
 
         if (filteredStreams.length > 0) {
             const streamList = filteredStreams.map((stream) => {
@@ -218,24 +256,33 @@ const renderStreamList = (streams, simpleViewEnabled, showRaidButton) => {
 
                 const uptime = document.createElement("div");
                 uptime.setAttribute("class", "stream-uptime");
-                const liveTime = typeof getTimePassed === 'function' ? getTimePassed(stream.startedAtISO || stream.startedAt) : stream.liveTime;
+                const startedAt = stream.startedAtISO || stream.startedAt;
+                const liveTime = startedAt && typeof getTimePassed === 'function' ? getTimePassed(startedAt) : (stream.liveTime || "");
                 uptime.textContent = liveTime;
                 uptime.setAttribute("title", `Live since ${stream.startedAtDisplay || stream.startedAt}`);
                 streamThumbnail.appendChild(uptime);
 
                 const thumbnail = document.createElement("img");
-                thumbnail.src = stream.thumbnail
-                    .replace("{width}", "128")
-                    .replace("{height}", "72");
-                thumbnail.alt = `${stream.channelName} thumbnail`;
-                thumbnail.loading = "lazy";
-                thumbnail.onerror = () => {
+                const thumbUrl = stream.thumbnail || "";
+                const applyIconFallback = () => {
                     thumbnail.onerror = null;
                     thumbnail.src = "src/icons/icon-128.png";
                     thumbnail.style.objectFit = "contain";
                     thumbnail.style.padding = "6px";
                     thumbnail.style.backgroundColor = "#242429";
                 };
+                if (thumbUrl) {
+                    thumbnail.src = thumbUrl
+                        .replace("{width}", "128")
+                        .replace("{height}", "72");
+                    thumbnail.onerror = applyIconFallback;
+                } else {
+                    // Null/empty thumbnail: fall back to the icon directly
+                    // (onerror never fires without a src to fail).
+                    applyIconFallback();
+                }
+                thumbnail.alt = `${stream.channelName || ""} thumbnail`;
+                thumbnail.loading = "lazy";
                 streamThumbnail.appendChild(thumbnail);
 
                 const streamDetails = document.createElement("div");
@@ -261,32 +308,6 @@ const renderStreamList = (streams, simpleViewEnabled, showRaidButton) => {
                     raidButton.classList.add("hidden");
                 }
 
-                // Function to show and hide timedAlert
-                const showTimedAlert = (message) => {
-                    const timedAlert = document.querySelector('.timed-alert');
-
-                    // Check if the timedAlert is currently visible
-                    if (timedAlert) {
-                        // Remove the timedAlert from the DOM
-                        document.body.removeChild(timedAlert);
-                    }
-
-                    // Create a new timedAlert
-                    const newTimedAlert = document.createElement("div");
-                    newTimedAlert.classList.add("timed-alert");
-                    newTimedAlert.textContent = message;
-
-                    document.body.appendChild(newTimedAlert);
-
-                    // Set a timeout to remove the alert after 2 seconds
-                    setTimeout(() => {
-                        // Check if the newTimedAlert is still a child of document.body before attempting to remove it
-                        if (document.body.contains(newTimedAlert)) {
-                            document.body.removeChild(newTimedAlert);
-                        }
-                    }, 2500);
-                };
-
                 // Inside the raidButton.addEventListener callback
                 raidButton.addEventListener("click", async (event) => {
                     event.stopPropagation();
@@ -311,8 +332,8 @@ const renderStreamList = (streams, simpleViewEnabled, showRaidButton) => {
 
                     console.log(`Raid command copied to clipboard: ${raidCommand}`);
 
-                    // Call the helper function to show and hide the timedAlert
-                    showTimedAlert(`Copied "${raidCommand}"`);
+                    // Show a short toast confirming the copy
+                    if (typeof showToast === "function") showToast(`Copied "${raidCommand}"`);
                 });
 
                 channelContainer.appendChild(raidButton);
@@ -361,9 +382,14 @@ const refreshTwitchStreams = async () => {
     ]);
 };
 
-// Function to handle the refresh button click
-const handleRefreshButtonClick = () => {
+// Function to handle the refresh button click. In Test Mode this
+// regenerates a fresh set of mock streams instead of hitting the API.
+const handleRefreshButtonClick = async () => {
     filterInput.value = ""; // Clear the search input
+    if (testModeActive && typeof enableTestMode === "function") {
+        await enableTestMode();
+        return;
+    }
     loadTwitchContent();
 };
 
@@ -376,8 +402,8 @@ document.getElementById('openTwitchLiveFollowing').addEventListener('click', fun
 document.getElementById("showRaidButtonToggle").addEventListener("change", async function() {
     await chrome.storage.local.set({ showRaidButtonToggle: this.checked });
 
-    // Refresh Twitch streams immediately upon toggling the raid button visibility
-    await loadTwitchContent();
+    // Re-render from cache only — toggling visibility must not hit the API
+    await renderCachedContent();
 });
 
 // Persisted sort filter handling
@@ -455,16 +481,25 @@ filterButtons.forEach(button => {
     button.addEventListener('click', function() {
         const buttonId = this.id;
         setSelectedFilterOption(buttonId);
-        loadTwitchContent(); // Reload content based on the selected filter
+        renderCachedContent(); // Re-sort from cache — no API call
     });
 });
 
 // Event listeners for the search input and refresh button
 filterInput.addEventListener("input", () => {
     clearTimeout(searchDebounce);
-    searchDebounce = setTimeout(() => loadTwitchContent(), 150);
+    searchDebounce = setTimeout(() => renderCachedContent(), 150);
 });
 refreshButton.addEventListener("click", handleRefreshButtonClick);
+
+// Test Mode banner "Exit" button (banner itself is shown/hidden by
+// updateTestModeBanner()).
+const testModeExitBtn = document.getElementById("testModeExitBtn");
+if (testModeExitBtn) {
+    testModeExitBtn.addEventListener("click", async () => {
+        if (typeof disableTestMode === "function") await disableTestMode();
+    });
+}
 
 // Initial load
 addEventListener("DOMContentLoaded", async () => {
@@ -479,7 +514,9 @@ addEventListener("DOMContentLoaded", async () => {
 
 const setupAutoRefresh = () => {
     if (autoRefreshId) clearInterval(autoRefreshId);
-    // Automatically refresh streams every 30s while popup is open
+    // Automatically refresh streams every 30s while popup is open.
+    // In Test Mode loadTwitchContent() re-renders the stored mocks
+    // (no API call), so uptimes keep ticking there too.
     autoRefreshId = window.setInterval(async () => {
         await loadTwitchContent();
     }, 1000 * 30);
@@ -509,7 +546,9 @@ document.addEventListener('contextmenu', (event) => {
     if (streamContainer) {
         event.preventDefault();
         currentChannelName = streamContainer.querySelector('.stream-channel-name').textContent.trim();
-        currentCategoryName = streamContainer.querySelector('.stream-category').textContent.split(' - ')[0].trim();
+        // Full game name — do not split on " - ", that truncates game
+        // names that legitimately contain it (e.g. "Kingdom Hearts - Final Mix").
+        currentCategoryName = streamContainer.querySelector('.stream-category').textContent.trim();
         const mouseX = event.clientX;
         const mouseY = event.clientY;
         hideContextMenu();
@@ -544,8 +583,18 @@ const hideContextMenu = () => {
     animatePopup(contextMenu, false);
 };
 
+// Resolve "open in a new window" for context-menu links: honour an
+// explicit argument, otherwise read the toggle at call time. (Previously
+// this read a bare `openInNewWindowToggle` const defined in settings.js,
+// which loads after this file — fragile if settings.js fails to load.)
+const shouldOpenInNewWindow = (openInNewWindow) => {
+    if (typeof openInNewWindow === "boolean") return openInNewWindow;
+    const toggle = document.getElementById("openInNewWindowToggle");
+    return !!(toggle && toggle.checked);
+};
+
 const openLink = (url, openInNewWindow) => {
-    if (openInNewWindowToggle.checked) {
+    if (shouldOpenInNewWindow(openInNewWindow)) {
         chrome.windows.create({ url });
     } else {
         chrome.tabs.create({ url });
@@ -554,7 +603,7 @@ const openLink = (url, openInNewWindow) => {
 };
 
 const openLinkInPopup = (url, openInNewWindow) => {
-    if (openInNewWindowToggle.checked) {
+    if (shouldOpenInNewWindow(openInNewWindow)) {
         chrome.windows.create({ url, type: 'popup' });
     } else {
         chrome.tabs.create({ url });
@@ -613,26 +662,16 @@ const handleGoToCategory = () => {
     }
 })();
 
-// Function to escape HTML tags
-const escapeHTML = (unsafe) => {
-    return unsafe.replace(/[&<"']/g, (match) => {
-        switch (match) {
-            case "&":
-                return "&amp;";
-            case "<":
-                return "&lt;";
-            case '"':
-                return "&quot;";
-            case "'":
-                return "&#039;";
-            default:
-                return match;
-        }
-    });
-};
-
 // Exposed for zero-dependency unit tests (node --test test/).
 // Inert in the browser: `module` is undefined in classic extension scripts.
+// formatViewerCount / escapeHTML live in util.js (single source of truth):
+// popup.html loads util.js before main.js, so in the browser they resolve
+// as globals; under Node they are required here. Defining them again in
+// this file would be a SyntaxError in the browser (duplicate const in
+// the shared global scope) and in the vm-based render tests.
+// NOTE: util.js's escapeHTML also escapes '>' (main.js's old copy did
+// not) — test/main-helpers.test.js expects the escaped form.
 if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { formatViewerCount, formatCategorySlug, escapeHTML, filterToButtonId, buttonIdToFilter };
+    const util = require('./util.js');
+    module.exports = { formatViewerCount: util.formatViewerCount, formatCategorySlug, escapeHTML: util.escapeHTML, filterToButtonId, buttonIdToFilter };
 }

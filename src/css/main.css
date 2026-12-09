@@ -428,3 +428,44 @@ p {
 button, label {
     cursor: pointer;
 }
+/*  TEST MODE BANNER  */
+/* The navbar is fixed (top: 0, height: 50px, z-index: 1000) and .streams
+   is absolutely positioned at top: 50px, so a banner in normal flow at
+   y=0 would sit underneath the navbar — invisible, and its Exit button
+   unclickable (real mouse clicks hit the navbar instead). Push the banner
+   below the navbar and shift the stream list down while it is shown. */
+.test-mode-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 50px;
+    /* Locked height: the stream list below is shifted down by exactly
+       32px (body.test-mode-active .streams { top: 82px }), so if the
+       banner ever grew taller it would be hidden under the fixed
+       navbar again. box-sizing keeps the 6px padding inside the 32px. */
+    height: 32px;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    background-color: #b45309;
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+}
+
+/* Banner height is locked at 32px in .test-mode-banner; 50 + 32 = 82. */
+body.test-mode-active .streams {
+    top: 82px;
+    height: 518px;
+}
+
+.test-mode-exit-btn {
+    background-color: #fff;
+    color: #b45309;
+    border: none;
+    border-radius: 4px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: bold;
+}

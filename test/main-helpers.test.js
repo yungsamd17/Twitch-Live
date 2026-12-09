@@ -34,7 +34,7 @@ describe('formatCategorySlug', () => {
 describe('escapeHTML', () => {
     it('escapes embeddable characters in stream titles', () => {
         assert.equal(escapeHTML('a&b'), 'a&amp;b');
-        assert.equal(escapeHTML('<script>'), '&lt;script>');
+        assert.equal(escapeHTML('<script>'), '&lt;script&gt;');
         assert.equal(escapeHTML('"hi"'), '&quot;hi&quot;');
         assert.equal(escapeHTML("it's"), 'it&#039;s');
     });

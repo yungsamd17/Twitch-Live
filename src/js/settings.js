@@ -71,10 +71,59 @@ chrome.storage.local.get(
     }
 );
 
+// Hidden Test Mode trigger (developer-only, shipped in store builds):
+// tap the version label in Settings 5 times within 3 seconds to toggle
+// Test Mode on/off (see src/js/testmode.js). Capture phase so it runs
+// before the debug build's 5-tap diagnostics trigger (debug.js) on the
+// same clicks. Navigation is ALWAYS suppressed up front: a genuine
+// single click opens the release-notes link only after a 500ms delay
+// with no second tap (via chrome.tabs.create, so the delay is not
+// blocked as a popup), and 5 quick taps toggle Test Mode with NO tab
+// opened at all. The 500ms window (not 300ms) is deliberate: taps
+// slower than that would otherwise fire the single-click navigation
+// mid-gesture and reset the count. Previously only taps 2-5 suppressed
+// navigation, so tap 1 opened a stray releases tab on every toggle.
+(() => {
+    const versionElement = document.getElementById("extensionVersion");
+    if (!versionElement) return;
+    let taps = 0;
+    let windowTimer = null;
+    let navTimer = null;
+    versionElement.addEventListener("click", (event) => {
+        event.preventDefault();
+        taps += 1;
+        clearTimeout(windowTimer);
+        clearTimeout(navTimer);
+        windowTimer = setTimeout(() => { taps = 0; }, 3000);
+        if (taps >= 5) {
+            taps = 0;
+            // Flag synchronously so the debug diagnostics trigger (which
+            // runs later in the same click's bubble phase) skips opening.
+            try { window.__twitchLiveTestModeToggleAt = Date.now(); } catch (e) { /* ignore */ }
+            if (typeof toggleTestMode === "function") toggleTestMode();
+            return;
+        }
+        // Single click: open the link after 500ms, unless another tap
+        // arrives first (in which case this timer is cleared above and
+        // the tap counts toward the 5-tap Test Mode gesture instead).
+        navTimer = setTimeout(() => {
+            taps = 0;
+            const url = versionElement.href;
+            try {
+                if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url });
+                else window.open(url, "_blank");
+            } catch (e) {
+                try { window.open(url, "_blank"); } catch (e2) { /* ignore */ }
+            }
+        }, 500);
+    }, true);
+})();
+
 // Listen for changes in the toggle switches and store the settings
 document.getElementById("simpleViewToggle").addEventListener("change", function() {
     setToggleSwitchStatus("simpleViewToggle", this.checked);
-    loadTwitchContent(); // Reload content based on the Simple view toggle
+    // Re-render from cache only — toggling the layout must not hit the API
+    if (typeof renderCachedContent === "function") renderCachedContent();
 });
 
 document.getElementById("openInPlayerToggle").addEventListener("change", function() {
@@ -160,17 +209,27 @@ function handleColorInput() {
     }
 }
 
-// Function to handle the logout button click
-const handleLogoutButtonClick = () => {
-    chrome.storage.local.set({
+// Function to handle the logout button click. Clears the stored live
+// count too, otherwise the next service-worker wake reads the stale
+// count and resurrects the badge. Also exits hidden Test Mode, if on.
+const handleLogoutButtonClick = async () => {
+    await chrome.storage.local.set({
         twitchAccessToken: null,
         twitchIsValidated: false,
         twitchUserId: null,
         twitchStreams: null,
+        liveChannelsCount: 0,
+        testMode: false,
+        testStreams: null,
+        testBadgeCount: 0,
     });
 
     // Remove the extension badge, and close the popup
-    chrome.action.setBadgeText({ text: "" });
+    await chrome.action.setBadgeText({ text: "" });
+    try {
+        const p = chrome.runtime.sendMessage({ message: "test-mode-changed" });
+        if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch (e) { /* ignore */ }
     window.close();
 };
 

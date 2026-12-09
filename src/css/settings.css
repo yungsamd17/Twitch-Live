@@ -6,24 +6,49 @@
     background-color: rgba(0, 0, 0, 0.75);
     backdrop-filter: blur(6px);
     position: fixed;
+    /* No top/left here meant the modal sat at its in-flow position:
+       it started ~104px down in normal mode and 82px lower still
+       (186px) in Test Mode, when the banner shifts the page down,
+       pushing the version label off the 600px popup. Pin it to the
+       viewport so its position is the same in both modes. */
+    top: 0;
+    left: 0;
     z-index: 1000;
     width: 430px;
     height: 600px;
     overflow: auto;
-    align-items: center;
+    /* Content is top-aligned (was align-items: center): with the
+       content now shrinking to fit its rows, centring it would put
+       ~100px of empty space above the modal again. */
+    align-items: start;
 }
 
 .settings-modal-content {
     position: relative;
     background-color: #18181b;
-    margin: 20px;
+    /* Top margin 60px, not 20px: the navbar is 50px tall, so the
+       content now opens just below the toolbar (10px gap) instead
+       of covering it. The modal backdrop (.settings-modal) is still
+       full-popup, so the toolbar and stream list behind stay dimmed
+       and blurred, as before — only the content box moved down.
+       Content is ~409px tall (rows + 40px spacer + footer +
+       version), so 60 + 409 = 469px, well inside the 600px popup;
+       max-height allows for the 60px top + 20px bottom margins. */
+    margin: 60px 20px 20px;
+    /* Shrink to fit the rows (was a fixed 390px in v1.3.4, then
+       calc(100% - 40px) which filled the popup and forced the body
+       to spread its rows evenly across 560px). The rows are 40px
+       tall and contiguous, as in v1.3.4, so the content is ~409px
+       tall and the version label stays inside the popup. */
     height: auto;
     min-height: 390px;
-    max-height: 500px;
+    max-height: calc(100% - 80px);
+    box-sizing: border-box;
     border: 1px solid #242429;
     border-radius: 5px;
     display: flex;
     flex-direction: column;
+    overflow: hidden;
 }
 
 .settings-background-anim-in {
@@ -43,16 +68,37 @@
     color: #fff;
     width: 100%;
     min-height: 0;
-    overflow-y: auto;
-    /* Keep scrolled-to-bottom rows clear of the pinned footer */
-    padding-bottom: 56px;
+    /* Plain block layout, as in v1.3.4 — the option rows stack
+       contiguously (40px each, 0px gap), with no space-evenly
+       distribution. That flex distribution was what spread the
+       rows ~27px apart once the content filled the popup height. */
+    display: block;
+    overflow: auto;
 }
 
 .settings-header {
     font-size: 1.5rem;
     text-align: center;
+    /* Equal spacing above and below the title: the header is a
+       direct child of the content, not an item in the modal body,
+       so no extra free space is added above it — previously the gap
+       above the title was 30px (20px margin + 10px top padding +
+       the ~20px space-evenly gap) against 11px below it. With the
+       header out of that flex distribution, the symmetric 10px
+       padding gives 11px above (title top 31px, modal top 20px)
+       and 11px below (title bottom to the divider), and it keeps
+       the close button — anchored to the header's vertical centre —
+       on the title line. */
     padding: 10px 0;
     border-bottom: 1px solid #242429;
+    /* Title and close button on the same line, like before: the title
+       is centred across the full header width and the X sits on the
+       same line at the right. The X was absolute top: 12px, so once
+       the body became a tall flex column it drifted off the title
+       line; anchoring it to the header's vertical centre (top: 50%)
+       keeps it on the title line at any header height. */
+    position: relative;
+    flex-shrink: 0;
 }
 
 .settings-close-btn {
@@ -62,10 +108,12 @@
     border: 0;
     position: absolute;
     right: 12px;
-    top: 12px;
+    top: 50%;
+    transform: translateY(-50%);
     width: 24px;
     display: flex;
     justify-content: center;
+    align-items: center;
 }
 
 .settings-close-btn:hover,
@@ -180,8 +228,11 @@ input:checked+.slider:before {
 }
 
 .settings-input {
-    width: 72px;
-    height: 28px;
+    /* Both settings inputs share one width/height so the interval
+       dropdown and the badge colour field line up exactly. */
+    width: 96px;
+    height: 34px;
+    box-sizing: border-box;
     background-color: #0e0e10;
     color: #999999;
     border: 2px solid #999999;
@@ -202,15 +253,36 @@ input:checked+.slider:before {
 }
 
 #backgroundRefreshSelect {
-    width: 80px;
-    height: 34px;
+    /* The native Chrome caret cannot be positioned, so hide it and
+       draw a chevron instead: 12px wide, 12px from the right edge,
+       vertically centred in the 34px input, so it has ~12px of space
+       above, below and to its right. Padding keeps the text clear
+       of the chevron. */
+    -webkit-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23999999' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 30px;
+    cursor: pointer;
+}
+
+/*  EMPTY SPACER — one option row high (40px), between the last
+    option and the footer buttons, so there is room to expand with
+    future options. It is a blank row, not a missing option: it sits
+    after Custom badge color and before the GitHub/Donate buttons. */
+.settings-spacer {
+    height: 40px;
+    flex-shrink: 0;
 }
 
 /*  SETTINGS FOOTER  */
+/* In normal flow at the end of the modal body (was absolute bottom: 0,
+   so it took no space in the layout and the version label below it
+   had to hang outside the modal box to be seen). */
 .settings-footer {
     display: flex;
-    position: absolute;
-    bottom: 0;
+    flex-shrink: 0;
     width: 100%;
 }
 
@@ -221,6 +293,13 @@ input:checked+.slider:before {
     font-size: 1rem;
     padding: 0 18px 18px 18px;
     justify-content: center;
+    /* Gap between the footer buttons matches the visual spacing
+       between option rows (~21px between their text glyphs, measured
+       live: option labels are 19px tall in 40px rows, so 21-21.5px
+       of space sits between one row's text and the next). The old
+       9px margins on each button gave only 18px between GitHub and
+       Donate. */
+    gap: 22px;
 }
 
 /*  SETTINGS LINK  */
@@ -244,13 +323,9 @@ input:checked+.slider:before {
     background-color: #9146ff;
 }
 
-.github {
-    margin-right: 9px;
-}
-
-.donate {
-    margin-left: 9px;
-}
+/* Button spacing is set by .footer-container's gap (22px) — no
+   per-button margins, so GitHub, Donate and Logout are all spaced
+   equally. */
 
 /*  LOGOUT BUTTON  */
 .logout-button {
@@ -261,7 +336,7 @@ input:checked+.slider:before {
     border-radius: 5px;
     font-size: 14px;
     font-weight: bold;
-    margin-left: 18px;
+    /* Spacing to Donate comes from .footer-container's gap. */
 }
 
 .logout-button:hover {
@@ -273,11 +348,15 @@ input:checked+.slider:before {
 }
 
 /*  OTHER  */
+/* In normal flow at the bottom of the modal (was absolute bottom: -25px,
+   hanging 25px below the modal box — the reason it was clipped off
+   the 600px popup in Test Mode, when the whole modal sat 82px lower). */
 .version-container {
     display: flex;
     justify-content: center;
-    position: absolute;
-    bottom: -25px;
+    flex-shrink: 0;
+    margin-top: 8px;
+    padding-bottom: 8px;
     width: 100%;
 }
 
