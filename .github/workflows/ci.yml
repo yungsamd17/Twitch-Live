@@ -47,7 +47,7 @@ jobs:
       - name: Check required extension files exist
         run: |
           set -e
-          for f in manifest.json popup.html src/js/background.js src/js/main.js src/js/settings.js src/js/util.js src/js/debug.js src/js/testmode.js src/css/main.css src/css/debug.css src/icons/icon-16.png src/icons/icon-48.png src/icons/icon-128.png lib/fontawesome/css/all.min.css; do
+          for f in manifest.json popup.html src/js/background.js src/js/main.js src/js/settings.js src/js/util.js src/js/debug.js src/js/testmode.js src/css/main.css src/css/debug.css src/icons/icon-16.png src/icons/icon-48.png src/icons/icon-128.png lib/fontawesome/css/all.min.css lib/fontawesome/webfonts/fa-solid-900.subset.woff2 lib/fontawesome/webfonts/fa-brands-400.subset.woff2 lib/fontawesome/webfonts/fa-regular-400.woff2; do
             if [ ! -f "$f" ]; then
               echo "::error::Missing required file: $f"
               exit 1
