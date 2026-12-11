@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Opt-in "Player extras" setting (off by default): channel name in `player.twitch.tv` tab title, copy-channel button on the player (Alt+T, also works on `www.twitch.tv` pages), chat-popout button on the player — see `docs/PLAYER-EXTRAS-SCRIPTS.md`
-- Icons now work offline — Font Awesome is bundled with the extension instead of loading from a CDN
+- Icons now work offline and load instantly — a small subset of Font Awesome with only the icons used is bundled with the extension instead of loading from a CDN
 
 ### Bug Fixes
 

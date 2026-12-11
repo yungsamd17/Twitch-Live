@@ -50,7 +50,7 @@ src/js/debug.js            # debug-build-only diagnostics panel + previews; stri
 src/css/                   # main.css (+ imports settings.css/tooltips.css/auth.css), settings.css, tooltips.css, auth.css, animations.css, debug.css (debug-only)
 src/icons/                 # 16/48/128 + favicon.ico (referenced manifest.json:8)
 lib/scrollbar/             # vendored simple-scrollbar (lib/README.md) — popup.html loads simple-scrollbar.min.js (the minified build); simple-scrollbar.js (unminified) is unused, keep as-is
-lib/fontawesome/           # vendored Font Awesome 6.4.2 (css/all.min.css + webfonts/*.woff2) — bundled locally so icons work offline and no CDN request is made; keep as-is
+lib/fontawesome/           # SUBSET Font Awesome 6.4.2 (css/all.min.css + webfonts/*.woff2) — only the icons actually used, bundled locally, no CDN; see lib/fontawesome/README.md before adding an icon
 test/                      # node --test test/*.test.js — zero-dependency unit tests for the pure helpers + Test Mode state machine; run in CI
 website/                   # GitHub Pages site (index.html, style.css, assets/) — deployed from main
 docs/                      # INSTALL_FROM_STORAGE.md (local install + Twitch Client ID registration)
@@ -159,7 +159,7 @@ Delete the test tag/release if you trigger a dry-run: `git push --delete origin 
 - `lib/scrollbar/simple-scrollbar.min.js` is intentionally checked in and loaded by `popup.html`; the unminified `simple-scrollbar.js` is unused — don't "fix" by deleting either.
 - `TWITCH_APP_TOKEN` looks like a secret but is a public Client ID — still, local dev needs a personal Client ID per `docs/INSTALL_FROM_STORAGE.md:16` with redirect `https://<id>.chromiumapp.org/`.
 - Category URLs slugify via `slugifyCategory()` (`src/js/util.js`) — best-effort: strip diacritics, lowercase, spaces to dashes, drop other punctuation. Twitch slugs don't follow one documented rule, so unusual names may still not match.
-- Font Awesome is vendored locally in `lib/fontawesome/` (6.4.2 css + woff2) — do not reintroduce the CDN link in `popup.html`.
+- Icons: Font Awesome is a local SUBSET in `lib/fontawesome/` (only the glyphs the extension uses, ~29KB total, preloaded in `popup.html`) — never reintroduce a CDN link for icons, and never ship the full Font Awesome. Adding a new `fa-*` icon means regenerating the subset, not just using the class: follow `lib/fontawesome/README.md` (add the glyph to the right font subset, add its `.fa-<name>:before` rule, keep the `.fab` alias). Watch the style: the same icon can be needed in two styles (e.g. `fa-solid fa-clock` and `fa-regular fa-clock` are different glyphs in different font files), and a missing glyph renders as blank space, not an error — always screenshot-check new icons.
 - `src/css/main.css:1-4` imports are order-sensitive (`animations` → `settings` → `tooltips` → `auth`).
 - The `updateStreamsAlarm` is recreated on `backgroundUpdateRateMin` changes (`src/js/background.js:67`); don't add a second alarm with the same name.
 - Debug-only code ships exclusively in Debug Build zips (`debug.yml` skips stripping). Mark it with `<!-- DEBUG-START -->/<!-- DEBUG-END -->` (HTML), `// DEBUG-START`/`// DEBUG-END` full-line markers (JS blocks), or a `dbg(` line prefix (JS call sites); `src/js/debug.js` + `src/css/debug.css` are debug-only files. `build/strip-debug.py` enforces all of this for store builds and fails on unbalanced markers or leftovers — `ci.yml` runs the same check, so keep markers well-formed.
