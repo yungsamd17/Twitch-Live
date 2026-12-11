@@ -124,3 +124,47 @@
     opacity: 0;
     transition-delay: 0s;
 }
+
+/* Narrow screens: tooltip bubbles wrap instead of running off the
+   edge. They were nowrap with fixed percentage offsets tuned for
+   the 430px desktop popup, so on a phone the text clipped at the
+   modal edge ("Adds a copy button next to channel n..."). */
+@media (max-width: 429px) {
+    [refresh-label]:after,
+    [filter-label]:after,
+    [twitch-label]:after,
+    [settings-label]:after,
+    [info-label]:after,
+    [info-label-2]:after,
+    [info-label-3]:after {
+        white-space: normal;
+        width: max-content;
+        max-width: calc(100vw - 48px);
+        text-align: center;
+    }
+
+    /* Info tooltips: centre on the icon, shifted by how far right
+       the icon sits, so the bubble stays inside the modal on both
+       sides. One shift for all pushed left-side icons' bubbles
+       (Simple view, Player extras) off the left edge. */
+    [info-label]:after,
+    [info-label-2]:after,
+    [info-label-3]:after {
+        left: 50%;
+    }
+
+    /* Simple view icon is near the left edge: barely shift. */
+    [info-label-3]:after {
+        transform: translateX(-18%);
+    }
+
+    /* Open streams in player / Player extras: roughly centred. */
+    [info-label]:after {
+        transform: translateX(-50%);
+    }
+
+    /* Copy raid command button icon is right of centre: shift more. */
+    [info-label-2]:after {
+        transform: translateX(-72%);
+    }
+}

@@ -1,6 +1,6 @@
 // Hidden Test Mode (developer-only, shipped in store builds).
 //
-// Trigger: tap the version label in Settings 5 times within 3 seconds
+// Trigger: tap the Settings title in the modal 5 times within 3 seconds
 // (wired up in settings.js). While on, the popup renders generated mock
 // streams through the SAME render/search/sort path as real streams, the
 // badge always shows the TOTAL number of live mock streams (search /

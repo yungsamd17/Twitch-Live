@@ -49,5 +49,9 @@
     },
     "content_security_policy": {
         "extension_pages": "script-src 'self'; object-src 'none'"
+    },
+    "options_ui": {
+        "page": "popup.html",
+        "open_in_tab": true
     }
 }

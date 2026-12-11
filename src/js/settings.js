@@ -72,51 +72,27 @@ chrome.storage.local.get(
 );
 
 // Hidden Test Mode trigger (developer-only, shipped in store builds):
-// tap the version label in Settings 5 times within 3 seconds to toggle
-// Test Mode on/off (see src/js/testmode.js). Capture phase so it runs
-// before the debug build's 5-tap diagnostics trigger (debug.js) on the
-// same clicks. Navigation is ALWAYS suppressed up front: a genuine
-// single click opens the release-notes link only after a 500ms delay
-// with no second tap (via chrome.tabs.create, so the delay is not
-// blocked as a popup), and 5 quick taps toggle Test Mode with NO tab
-// opened at all. The 500ms window (not 300ms) is deliberate: taps
-// slower than that would otherwise fire the single-click navigation
-// mid-gesture and reset the count. Previously only taps 2-5 suppressed
-// navigation, so tap 1 opened a stray releases tab on every toggle.
+// tap the Settings title in the modal 5 times within 3 seconds to
+// toggle Test Mode on/off (see src/js/testmode.js). The title is
+// plain text, not a link or button, so taps have no click reaction
+// and never navigate anywhere. This replaced the old version-label
+// trigger, which kept opening the GitHub releases link on mobile
+// mid-gesture. The version label is a plain release-notes link again.
 (() => {
-    const versionElement = document.getElementById("extensionVersion");
-    if (!versionElement) return;
+    const titleElement = document.getElementById("settingsTitle");
+    if (!titleElement) return;
     let taps = 0;
     let windowTimer = null;
-    let navTimer = null;
-    versionElement.addEventListener("click", (event) => {
-        event.preventDefault();
+    titleElement.addEventListener("click", () => {
         taps += 1;
         clearTimeout(windowTimer);
-        clearTimeout(navTimer);
         windowTimer = setTimeout(() => { taps = 0; }, 3000);
         if (taps >= 5) {
             taps = 0;
-            // Flag synchronously so the debug diagnostics trigger (which
-            // runs later in the same click's bubble phase) skips opening.
             try { window.__twitchLiveTestModeToggleAt = Date.now(); } catch (e) { /* ignore */ }
             if (typeof toggleTestMode === "function") toggleTestMode();
-            return;
         }
-        // Single click: open the link after 500ms, unless another tap
-        // arrives first (in which case this timer is cleared above and
-        // the tap counts toward the 5-tap Test Mode gesture instead).
-        navTimer = setTimeout(() => {
-            taps = 0;
-            const url = versionElement.href;
-            try {
-                if (chrome.tabs && chrome.tabs.create) chrome.tabs.create({ url });
-                else window.open(url, "_blank");
-            } catch (e) {
-                try { window.open(url, "_blank"); } catch (e2) { /* ignore */ }
-            }
-        }, 500);
-    }, true);
+    });
 })();
 
 // Listen for changes in the toggle switches and store the settings
