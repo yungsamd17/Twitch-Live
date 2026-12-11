@@ -16,7 +16,13 @@
     z-index: 1000;
     width: 430px;
     height: 600px;
-    overflow: auto;
+    overflow-y: auto;
+    /* Never scroll sideways: the implicit grid column sized to the
+       content's max-content (390px), so on a narrower screen the
+       modal track overflowed the viewport and the whole modal
+       could be dragged left, clipping the labels. */
+    overflow-x: hidden;
+    grid-template-columns: minmax(0, 1fr);
     /* Content is top-aligned (was align-items: center): with the
        content now shrinking to fit its rows, centring it would put
        ~100px of empty space above the modal again. */
@@ -73,7 +79,8 @@
        distribution. That flex distribution was what spread the
        rows ~27px apart once the content filled the popup height. */
     display: block;
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
 }
 
 .settings-header {
@@ -144,6 +151,19 @@
 .text-container a,
 .text-container label span {
     color: #999999;
+}
+
+/* Last word of a settings label plus its info icon: never split
+   across lines, so the icon is never alone on a wrapped line.
+   The whole tail wraps to the next line together instead. */
+.label-tail {
+    white-space: nowrap;
+}
+
+/* The tail word stays label-white; only the info icon inside it
+   is grey (.text-container label span would grey the word too). */
+.text-container label .label-tail {
+    color: #fff;
 }
 
 .text-container a:hover,
@@ -369,4 +389,81 @@ input:checked+.slider:before {
 #extensionVersion:hover {
     color: #fff;
     text-decoration: underline;
+}
+/* Phone / full-tab view, same reasoning as main.css. */
+@media (max-width: 429px) {
+    .settings-modal {
+        width: 100vw;
+    }
+
+    /* Narrow screens: rows were fixed 40px tall with floated
+       toggles/inputs, so long labels (Background update interval,
+       Custom badge color) pushed the input onto the next line and
+       it overlapped the row below. Flex each row instead: label
+       takes the leftover space and may wrap to two lines, the
+       toggle/input keeps its size, row height grows to fit. */
+    .settings-modal-content {
+        margin: 60px 10px 10px;
+        max-height: calc(100% - 70px);
+    }
+
+    .option-container {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: auto;
+        min-height: 40px;
+        padding: 4px 14px;
+        box-sizing: border-box;
+    }
+
+    .text-container {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: auto;
+    }
+
+    .slider-container,
+    .settings-input-container {
+        float: none;
+        flex: 0 0 auto;
+        height: auto;
+    }
+
+    .settings-spacer {
+        height: 24px;
+    }
+
+    .footer-container {
+        /* Height must stay auto here: the base rule is height: 30px
+           with 18px bottom padding in content-box, so adding
+           box-sizing: border-box squashed the buttons to 16px tall
+           and clipped their text and icons. */
+        height: auto;
+        padding: 0 14px 14px;
+        gap: 14px;
+        box-sizing: border-box;
+    }
+
+    .settings-link,
+    .logout-button {
+        flex: 1 1 0;
+        width: auto;
+    }
+}
+
+@media (min-height: 601px) {
+    .settings-modal {
+        width: 100vw;
+        height: 100dvh;
+    }
+
+    /* Full tab: keep the modal at popup width, centred, instead of
+       stretching rows across the whole screen. */
+    .settings-modal-content {
+        width: min(390px, calc(100vw - 20px));
+        margin-left: auto;
+        margin-right: auto;
+    }
 }

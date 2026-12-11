@@ -502,3 +502,86 @@ body.test-mode-active .streams {
     font-size: 12px;
     font-weight: bold;
 }
+
+/* Phone / full-tab view: the popup is fixed at 430x600 for desktop.
+   On a narrower screen (Vivaldi Android) or a taller one (popup.html
+   opened in a full tab via Extension options), fit the viewport
+   instead of clipping the right edge. Desktop popup viewport is
+   exactly 430x600, so neither query triggers there. */
+@media (max-width: 429px) {
+    body,
+    .navbar,
+    .streams {
+        width: 100vw;
+    }
+
+    .content {
+        width: 100vw;
+    }
+
+    /* Narrow popup window: the fixed-width search box plus four
+       30px buttons no longer fit on one row, so the floated
+       Twitch/Settings buttons wrapped below the navbar and
+       overlapped the banner. Flex the navbar and let the search
+       input shrink instead. Desktop 430px popup is unaffected. */
+    .navbar {
+        display: flex;
+    }
+
+    .search-container {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .search-container input[type="text"] {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+    }
+
+    .link-container {
+        float: none;
+        flex: 0 0 auto;
+    }
+
+    .navbar-link {
+        flex: 0 0 auto;
+    }
+
+    /* Login screen at narrow widths: smaller title, less top
+       margin, button wide enough for one line. */
+    .auth-header {
+        font-size: 1.9rem;
+        margin-top: 90px;
+    }
+
+    .auth-text {
+        padding: 0 20px;
+    }
+
+    .auth-button {
+        width: min(260px, 80%);
+        white-space: nowrap;
+    }
+}
+
+@media (min-height: 601px) {
+    body {
+        width: 100vw;
+        height: 100dvh;
+    }
+
+    .navbar,
+    .streams,
+    .content {
+        width: 100vw;
+    }
+
+    .streams {
+        height: calc(100dvh - 50px);
+    }
+
+    body.test-mode-active .streams {
+        height: calc(100dvh - 82px);
+    }
+}
