@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Opt-in "Player extras" setting (off by default): channel name in `player.twitch.tv` tab title, copy-channel button on the player (Alt+T, also works on `www.twitch.tv` pages), chat-popout button on the player — see `docs/PLAYER-EXTRAS-SCRIPTS.md`
-- Icons now work offline — Font Awesome is bundled with the extension instead of loading from a CDN
+- Icons now work offline and load instantly — a small subset of Font Awesome with only the icons used is bundled with the extension instead of loading from a CDN
 
 ### Bug Fixes
 
@@ -32,10 +32,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings header, dropdown caret and input widths are now aligned
 - Settings options are compact again, as before
 - More space between the last setting and the GitHub/Donate buttons
-- Test Mode now toggles by tapping the Settings title 5 times, instead of the version link
-- Settings modal, toolbar, tooltips and footer buttons no longer clip, wrap badly or scroll sideways on small screens
-- Popup adapts to narrow screens and can open in a full tab (extension options), so it is usable on mobile browsers
 - Scrollbar sits on top of the stream list again, instead of in its own column beside it
+- Popup adapts to narrow screens and can open in a full tab (extension options), so it is usable on mobile browsers
+- Settings modal, toolbar, tooltips and footer buttons no longer clip, wrap badly or scroll sideways on small screens
+- Test Mode now toggles by tapping the Settings title 5 times, instead of the version link
 
 ### Miscellaneous
 
