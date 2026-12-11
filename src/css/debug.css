@@ -1,5 +1,6 @@
-/* Diagnostics overlay (src/js/debug.js). Hidden unless the blank-screen
-   detector fires or the panel is opened via the debug button / 5x version tap. */
+/* Diagnostics overlay (src/js/debug.js). Debug-only, stripped from
+   store builds. Hidden unless the blank-screen detector fires or
+   the panel is opened via the debug button / 5x version tap. */
 
 #debug-fab {
     position: fixed;
@@ -29,71 +30,111 @@
     z-index: 9999;
     display: flex;
     flex-direction: column;
-    background: #1e1e2e;
+    background: #17171f;
     color: #e6e6e6;
+    font-family: Arial, sans-serif;
 }
 
 #debug-bar {
     display: flex;
+    align-items: center;
     gap: 8px;
-    padding: 8px;
-    background: #2a2a3c;
-    border-bottom: 1px solid #44445c;
+    padding: 10px 12px;
+    background: #23232f;
+    border-bottom: 1px solid #3a3a4d;
+}
+
+#debug-title {
+    font-size: 15px;
+    font-weight: bold;
+    margin-right: auto;
 }
 
 #debug-bar button {
-    flex: 1;
-    padding: 8px;
-    border: 1px solid #6d6d8a;
+    padding: 7px 14px;
+    border: 1px solid #55556e;
     border-radius: 6px;
-    background: #3b3b52;
+    background: #33334a;
     color: #fff;
     font-size: 13px;
+    font-weight: bold;
     cursor: pointer;
 }
 
 #debug-bar button:active {
-    background: #4b4b68;
+    background: #45455f;
 }
 
-#debug-preview {
+#debug-copy-btn {
+    background: #9146ff;
+    border-color: #9146ff;
+}
+
+#debug-copy-btn:active {
+    background: #772ce8;
+}
+
+#debug-sections {
+    padding: 10px 12px;
+    border-bottom: 1px solid #3a3a4d;
+    flex-shrink: 0;
     display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    padding: 8px;
-    background: #242434;
-    border-bottom: 1px solid #44445c;
+    flex-direction: column;
+    gap: 8px;
 }
 
-#debug-preview-label {
+.debug-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.debug-row-label {
+    flex: 0 0 92px;
     font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
     color: #9d9db5;
 }
 
-#debug-preview button {
-    flex: 1 1 28%;
-    padding: 6px 4px;
-    border: 1px solid #6d6d8a;
+.debug-select {
+    flex: 1;
+    min-width: 0;
+    height: 34px;
+    padding: 0 8px;
+    border: 1px solid #44445c;
     border-radius: 6px;
-    background: #3b3b52;
+    background: #262633;
+    color: #e6e6e6;
+    font-size: 13px;
+}
+
+.debug-run {
+    flex: 0 0 58px;
+    height: 34px;
+    border: 1px solid #9146ff;
+    border-radius: 6px;
+    background: #9146ff;
     color: #fff;
-    font-size: 11px;
+    font-size: 13px;
+    font-weight: bold;
     cursor: pointer;
 }
 
-#debug-preview button:active {
-    background: #4b4b68;
+.debug-run:active {
+    background: #772ce8;
 }
 
 #debug-report {
     flex: 1;
     margin: 0;
-    padding: 10px;
+    padding: 10px 12px;
     overflow: auto;
     white-space: pre-wrap;
     word-break: break-word;
     font-family: monospace;
     font-size: 11px;
     line-height: 1.5;
+    color: #c9c9d6;
 }
