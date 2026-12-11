@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings header, dropdown caret and input widths are now aligned
 - Settings options are compact again, as before
 - More space between the last setting and the GitHub/Donate buttons
+- Test Mode now toggles by tapping the Settings title 5 times, instead of the version link
+- Settings modal, toolbar, tooltips and footer buttons no longer clip, wrap badly or scroll sideways on small screens
+- Popup adapts to narrow screens and can open in a full tab (extension options), so it is usable on mobile browsers
 - Scrollbar sits on top of the stream list again, instead of in its own column beside it
 - Popup adapts to narrow screens and can open in a full tab (extension options), so it is usable on mobile browsers
 - Settings modal, toolbar, tooltips and footer buttons no longer clip, wrap badly or scroll sideways on small screens
