@@ -184,7 +184,12 @@ body {
 
 .content {
     flex-direction: column;
-    width: 420px;
+    /* Full 430px, not 420px: the custom scrollbar thumb overlays the
+       right edge of the rows. At 420px the rows stopped 10px short
+       and the thumb sat in its own black column. Before rows got
+       box-sizing: border-box they overflowed to 430px by accident
+       (width: 100% + 10px padding), which is why it looked overlaid. */
+    width: 430px;
     display: flex;
     /* Bottom padding so the last row can scroll fully into view with
        breathing room instead of sitting flush on the popup's bottom
