@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Settings header, dropdown caret and input widths are now aligned
 - Settings options are compact again, as before
 - More space between the last setting and the GitHub/Donate buttons
+- Scrollbar sits on top of the stream list again, instead of in its own column beside it
 
 ### Miscellaneous
 
