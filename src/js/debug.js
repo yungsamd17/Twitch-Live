@@ -59,8 +59,52 @@
 
     try {
         window.addEventListener("error", (e) => {
+            // Resource load errors (img/script) have no message.
+            if (e.target && e.target !== window && (e.target.src || e.target.href)) {
+                push("error", [`resource failed: ${e.target.tagName} ${e.target.src || e.target.href}`]);
+                return;
+            }
             push("error", [`window.onerror: ${e.message} @ ${e.filename}:${e.lineno}:${e.colno}`]);
-        });
+        }, true);
+        // Click trail, so a copied report shows the exact steps that
+        // led to a bug. Id/text only, never input values.
+        document.addEventListener("click", (e) => {
+            try {
+                const el = e.target && e.target.closest ? e.target.closest("button, a, input, select, .stream-container") : null;
+                if (!el || el.closest("#debug-overlay, #debug-fab")) return;
+                const label = el.id || (el.textContent || "").trim().slice(0, 40) || el.className;
+                push("click", [label]);
+            } catch (err) { /* ignore */ }
+        }, true);
+        // Fetch log: method, host+path, status, duration. No headers,
+        // so no tokens ever land in the report.
+        if (window.fetch) {
+            const origFetch = window.fetch.bind(window);
+            window.fetch = async (...args) => {
+                const started = Date.now();
+                let where = "?";
+                try { where = new URL(typeof args[0] === "string" ? args[0] : args[0].url).host + new URL(typeof args[0] === "string" ? args[0] : args[0].url).pathname; } catch (e) { /* ignore */ }
+                try {
+                    const res = await origFetch(...args);
+                    push(res.ok ? "fetch" : "error", [`${where} -> ${res.status} in ${Date.now() - started}ms`]);
+                    return res;
+                } catch (err) {
+                    push("error", [`fetch ${where} failed: ${(err && err.message) || String(err)}`]);
+                    throw err;
+                }
+            };
+        }
+        // Storage changes: keys only, values redacted for the token.
+        if (chrome && chrome.storage && chrome.storage.onChanged) {
+            chrome.storage.onChanged.addListener((changes) => {
+                try {
+                    Object.keys(changes).forEach((key) => {
+                        const v = changes[key].newValue;
+                        push("storage", [`${key} = ${key === "twitchAccessToken" ? (v ? "set (redacted)" : "unset") : JSON.stringify(v)?.slice(0, 120)}`]);
+                    });
+                } catch (err) { /* ignore */ }
+            });
+        }
         window.addEventListener("unhandledrejection", (e) => {
             const reason = e.reason instanceof Error ? e.reason.stack || e.reason.message : String(e.reason);
             push("error", [`unhandledrejection: ${reason}`]);
@@ -132,18 +176,30 @@
         try {
             manifest = chrome.runtime.getManifest();
         } catch (e) { manifest = {}; }
+        let badge = "?";
+        try { badge = JSON.stringify(await chrome.action.getBadgeText({})); } catch (e) { /* ignore */ }
+        const toggleState = (id) => {
+            const el = document.getElementById(id);
+            return el ? (el.checked ? "on" : "off") : "?";
+        };
         const lines = [
             "=== Sam's Twitch Live diagnostics ===",
+            `time: ${new Date().toISOString()} (${Intl.DateTimeFormat().resolvedOptions().timeZone || "?"})`,
             `app: ${manifest.name || "?"} v${manifest.version || "?"}`,
+            `extension id: ${(chrome && chrome.runtime && chrome.runtime.id) || "?"}`,
             `url: ${location.href}`,
             `ua: ${navigator.userAgent}`,
-            `viewport: ${window.innerWidth}x${window.innerHeight}`,
-            `online: ${navigator.onLine}`,
+            `viewport: ${window.innerWidth}x${window.innerHeight} @${window.devicePixelRatio || 1}x, screen ${screen.width}x${screen.height}`,
+            `language: ${navigator.language}, online: ${navigator.onLine}`,
             `identity API: ${!!(chrome && chrome.identity && chrome.identity.launchWebAuthFlow)}`,
+            `badge text: ${badge}`,
+            `settings: simpleView=${toggleState("simpleViewToggle")} raid=${toggleState("showRaidButtonToggle")} player=${toggleState("openInPlayerToggle")} newWindow=${toggleState("openInNewWindowToggle")} playerExtras=${toggleState("playerExtrasToggle")}`,
+            `content children: ${(document.getElementById("content") || {}).childElementCount ?? "?"}`,
+            `errors in log: ${entries.filter((e) => e.includes("[error]")).length} of ${entries.length} entries`,
             `background ping: ${await pingBackground()}`,
             "storage:",
             ...(await snapshotStorage()),
-            "--- popup log ---",
+            "--- popup log (steps, clicks, fetch, storage, errors) ---",
             ...entries,
             "=== end ===",
         ];
@@ -224,73 +280,200 @@
         } catch (err) { /* ignore */ }
     };
 
-    // Buttons that render hard-to-reproduce states using the real render code.
-    // "Restore" re-runs the normal load path, so previews never stick.
-    const previewActions = [
-        ["Nobody live", () => {
-            if (!clearContent()) return false;
-            const ok = callMain("renderEmptyState", () => renderEmptyState);
-            if (ok) push("step", ["preview: empty state (nobody live)"]);
-            return ok;
-        }],
-        ["Sample streams", () => {
-            if (!clearContent()) return false;
-            const [simple, raid] = toggleStates();
-            const ok = callMain("renderStreamList", () => renderStreamList, mockStreams(), simple, raid);
-            if (ok) {
-                showLogout();
-                push("step", ["preview: sample streams"]);
-            }
-            return ok;
-        }],
-        ["No results", () => {
-            if (!clearContent()) return false;
-            const ok = callMain("renderNoResults", () => renderNoResults, "zzzz-preview");
-            if (ok) push("step", ["preview: no search results"]);
-            return ok;
-        }],
-        ["Auth screen", () => {
-            if (!clearContent()) return false;
-            const ok = callMain("authScreen", () => authScreen);
-            if (ok) push("step", ["preview: auth screen (login button is live)"]);
-            return ok;
-        }],
-        ["Context menu", () => {
-            let ok = true;
+    // Test Logout button toggle: force the Settings footer Logout
+    // button visible so its spacing next to GitHub/Donate can be
+    // checked without a real Twitch login (it is hidden when logged
+    // out and in Test Mode). Re-applied on an interval because the
+    // popup poll re-renders and resets its display. Debug-only,
+    // stripped from store builds with the rest of this file.
+    let logoutPreviewOn = false;
+    let logoutPreviewTimer = null;
+    const toggleLogoutPreview = () => {
+        logoutPreviewOn = !logoutPreviewOn;
+        if (logoutPreviewOn) {
+            showLogout();
+            logoutPreviewTimer = setInterval(showLogout, 500);
+            push("step", ["preview: Logout button forced visible (logged-in look)"]);
+        } else {
+            clearInterval(logoutPreviewTimer);
+            logoutPreviewTimer = null;
             try {
-                // main.js globals: channel/category used by menu actions on click.
-                currentChannelName = "preview_channel";
-                currentCategoryName = "Preview Category";
-                hideContextMenu();
-                showContextMenu(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 3));
-            } catch (err) {
-                push("error", [`preview failed (context menu): ${(err && err.message) || String(err)}`]);
-                ok = false;
-            }
-            if (ok) push("step", ["preview: context menu"]);
-            return ok;
-        }],
-        ["\u21A9 Restore", () => {
-            const ok = callMain("loadTwitchContent", () => loadTwitchContent);
-            if (ok) push("step", ["preview restored: live view reloading"]);
-            return ok;
-        }],
+                document.getElementById("logoutBtn").style.display = "none";
+            } catch (err) { /* ignore */ }
+            push("step", ["preview: Logout button hidden again"]);
+        }
+        return true;
+    };
+
+    // Grouped debug actions. Visual states close the panel so the
+    // result is visible; toggles keep it open and highlight while on.
+    const renderMocks = (count) => {
+        if (!clearContent()) return false;
+        const [simple, raid] = toggleStates();
+        let streams;
+        try {
+            streams = typeof generateMockStreams === "function" ? generateMockStreams(count) : mockStreams();
+        } catch (e) {
+            streams = mockStreams();
+        }
+        const ok = callMain("renderStreamList", () => renderStreamList, streams, simple, raid);
+        if (ok) push("step", [`preview: ${streams.length} mock streams`]);
+        return ok;
+    };
+    const flipToggle = (id, label) => {
+        const el = document.getElementById(id);
+        if (!el) return false;
+        el.checked = !el.checked;
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        push("step", [`toggle: ${label} -> ${el.checked ? "on" : "off"}`]);
+        return true;
+    };
+    const debugSections = [
+        ["States", [
+            ["Nobody live", () => {
+                if (!clearContent()) return false;
+                const ok = callMain("renderEmptyState", () => renderEmptyState);
+                if (ok) push("step", ["preview: empty state (nobody live)"]);
+                return ok;
+            }, true],
+            ["Sample streams", () => { showLogout(); return renderMocks(2); }, true],
+            ["Many streams", () => { showLogout(); return renderMocks(18); }, true],
+            ["One stream", () => renderMocks(1), true],
+            ["No results", () => {
+                if (!clearContent()) return false;
+                const ok = callMain("renderNoResults", () => renderNoResults, "zzzz-preview");
+                if (ok) push("step", ["preview: no search results"]);
+                return ok;
+            }, true],
+            ["Load error", () => {
+                if (!clearContent()) return false;
+                const ok = callMain("renderLoadError", () => renderLoadError);
+                if (ok) push("step", ["preview: load error"]);
+                return ok;
+            }, true],
+            ["Auth screen", () => {
+                if (!clearContent()) return false;
+                const ok = callMain("authScreen", () => authScreen);
+                if (ok) push("step", ["preview: auth screen (login button is live)"]);
+                return ok;
+            }, true],
+            ["Context menu", () => {
+                try {
+                    currentChannelName = "preview_channel";
+                    currentCategoryName = "Preview Category";
+                    hideContextMenu();
+                    showContextMenu(Math.floor(window.innerWidth / 2), Math.floor(window.innerHeight / 3));
+                    push("step", ["preview: context menu"]);
+                    return true;
+                } catch (err) {
+                    push("error", [`preview failed (context menu): ${(err && err.message) || String(err)}`]);
+                    return false;
+                }
+            }, true],
+            ["Toast", () => {
+                const ok = callMain("showToast", () => showToast, "Debug toast preview");
+                if (ok) push("step", ["preview: toast"]);
+                return ok;
+            }, true],
+            ["\u21A9 Restore", () => {
+                const ok = callMain("loadTwitchContent", () => loadTwitchContent);
+                if (ok) push("step", ["preview restored: live view reloading"]);
+                return ok;
+            }, true],
+        ]],
+        ["Toggles", [
+            ["Test Mode", async () => {
+                const ok = callMain("toggleTestMode", () => toggleTestMode);
+                if (ok) push("step", ["toggle: Test Mode"]);
+                return ok;
+            }, true],
+            ["Logout btn", () => toggleLogoutPreview(), false, () => logoutPreviewOn],
+            ["Simple view", () => flipToggle("simpleViewToggle", "Simple view"), false,
+                () => document.getElementById("simpleViewToggle")?.checked],
+            ["Raid button", () => flipToggle("showRaidButtonToggle", "Raid button"), false,
+                () => document.getElementById("showRaidButtonToggle")?.checked],
+            ["Settings", () => {
+                document.getElementById("settingsBtn")?.click();
+                push("step", ["preview: settings modal"]);
+                return true;
+            }, true],
+            ["Sort menu", () => {
+                document.getElementById("filterButton")?.click();
+                push("step", ["preview: sort menu"]);
+                return true;
+            }, true],
+        ]],
+        ["Data & errors", [
+            ["Badge 99", async () => {
+                try { await chrome.action.setBadgeText({ text: "99" }); } catch (e) { /* ignore */ }
+                push("step", ["badge forced to 99"]);
+                return true;
+            }, false],
+            ["Badge clear", async () => {
+                try { await chrome.action.setBadgeText({ text: "" }); } catch (e) { /* ignore */ }
+                push("step", ["badge cleared"]);
+                return true;
+            }, false],
+            ["Throw error", () => {
+                push("step", ["throwing a test error on purpose"]);
+                setTimeout(() => { throw new Error("Debug test error (intentional)"); }, 0);
+                return true;
+            }, false],
+            ["Clear log", () => {
+                entries.length = 0;
+                push("step", ["log cleared"]);
+                return true;
+            }, false],
+            ["Reset storage", async () => {
+                if (!window.confirm("Clear ALL extension storage? This logs you out and resets settings.")) {
+                    push("step", ["reset storage cancelled"]);
+                    return false;
+                }
+                try {
+                    await chrome.storage.local.clear();
+                    push("step", ["storage cleared, reloading popup"]);
+                    setTimeout(() => location.reload(), 300);
+                    return true;
+                } catch (err) {
+                    push("error", [`reset storage failed: ${(err && err.message) || String(err)}`]);
+                    return false;
+                }
+            }, false],
+        ]],
     ];
+
     const showPanel = async (note) => {
         if (panelOpen) return;
         panelOpen = true;
         try {
             push("step", ["diagnostics panel opened"]);
-            const report = await buildReport(note);
             const overlay = document.createElement("div");
             overlay.id = "debug-overlay";
             const bar = document.createElement("div");
             bar.id = "debug-bar";
+            const title = document.createElement("span");
+            title.id = "debug-title";
+            title.textContent = "\uD83D\uDC1B Debug";
             const copyBtn = document.createElement("button");
             copyBtn.id = "debug-copy-btn";
-            copyBtn.textContent = "Copy";
+            copyBtn.textContent = "Copy report";
+            const closeBtn = document.createElement("button");
+            closeBtn.id = "debug-close-btn";
+            closeBtn.textContent = "Close";
+            const pre = document.createElement("pre");
+            pre.id = "debug-report";
+            const refreshReport = async (label) => {
+                try {
+                    pre.textContent = await buildReport(label);
+                    pre.scrollTop = pre.scrollHeight;
+                } catch (e) { /* keep stale report */ }
+            };
+            const closePanel = () => {
+                overlay.remove();
+                panelOpen = false;
+            };
             copyBtn.addEventListener("click", async () => {
-                // Read live from the panel so previews are included.
+                await refreshReport("copied report");
                 const liveReport = pre.textContent;
                 try {
                     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -312,46 +495,61 @@
                     }
                     document.body.removeChild(ta);
                 }
-                setTimeout(() => { copyBtn.textContent = "Copy"; }, 2000);
+                setTimeout(() => { copyBtn.textContent = "Copy report"; }, 2000);
             });
-            const closeBtn = document.createElement("button");
-            closeBtn.id = "debug-close-btn";
-            closeBtn.textContent = "Close";
-            closeBtn.addEventListener("click", () => {
-                overlay.remove();
-                panelOpen = false;
-            });
-            bar.append(copyBtn, closeBtn);
-            // Preview row: render hard-to-reproduce states with the real
-            // render code. Refresh the shown report afterwards so it
-            // includes the preview step. Previews reset on auto-refresh.
-            const prevWrap = document.createElement("div");
-            prevWrap.id = "debug-preview";
-            const prevLabel = document.createElement("span");
-            prevLabel.id = "debug-preview-label";
-            prevLabel.textContent = "Preview:";
-            prevWrap.appendChild(prevLabel);
-            previewActions.forEach(([label, action]) => {
-                const btn = document.createElement("button");
-                btn.textContent = label;
-                btn.addEventListener("click", async () => {
+            closeBtn.addEventListener("click", closePanel);
+            bar.append(title, copyBtn, closeBtn);
+
+            // Compact controls: one dropdown per section instead of
+            // 21 buttons, so the log gets most of the panel.
+            const sectionsWrap = document.createElement("div");
+            sectionsWrap.id = "debug-sections";
+            debugSections.forEach(([sectionLabel, actions]) => {
+                const row = document.createElement("div");
+                row.className = "debug-row";
+                const label = document.createElement("label");
+                label.className = "debug-row-label";
+                label.textContent = sectionLabel;
+                const select = document.createElement("select");
+                select.className = "debug-select";
+                const paintOptions = () => {
+                    actions.forEach(([actionLabel, , , isOn], i) => {
+                        let on = false;
+                        try { on = !!(isOn && isOn()); } catch (e) { /* ignore */ }
+                        select.options[i].textContent = on ? `\u25CF ${actionLabel}` : actionLabel;
+                    });
+                };
+                actions.forEach(([actionLabel]) => {
+                    const opt = document.createElement("option");
+                    opt.textContent = actionLabel;
+                    select.appendChild(opt);
+                });
+                paintOptions();
+                const runBtn = document.createElement("button");
+                runBtn.className = "debug-run";
+                runBtn.textContent = "Run";
+                runBtn.addEventListener("click", async () => {
+                    const [actionLabel, action, closeAfter] = actions[select.selectedIndex];
                     let ok = false;
                     try {
                         ok = await action();
                     } catch (e) {
-                        push("error", [`preview failed (${label}): ${(e && e.message) || String(e)}`]);
+                        push("error", [`preview failed (${actionLabel}): ${(e && e.message) || String(e)}`]);
                     }
-                    try {
-                        pre.textContent = await buildReport(ok ? `preview: ${label}` : `preview failed: ${label}`);
-                    } catch (e) { /* keep stale report */ }
+                    paintOptions();
+                    if (ok && closeAfter) {
+                        closePanel();
+                        return;
+                    }
+                    await refreshReport(ok ? `preview: ${actionLabel}` : `preview failed: ${actionLabel}`);
                 });
-                prevWrap.appendChild(btn);
+                row.append(label, select, runBtn);
+                sectionsWrap.appendChild(row);
             });
-            const pre = document.createElement("pre");
-            pre.id = "debug-report";
-            pre.textContent = report;
-            overlay.append(bar, prevWrap, pre);
+
+            overlay.append(bar, sectionsWrap, pre);
             document.body.appendChild(overlay);
+            await refreshReport(note);
         } catch (e) {
             panelOpen = false;
         }
